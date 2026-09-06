@@ -1,0 +1,86 @@
+import * as THREE from 'three';
+import { onWindowResize } from '../../libs/util/util.js';
+import { createScene } from './core/sceneSetup.js';
+import { CameraManager } from './systems/cameraManager.js';
+import { InputManager } from './systems/inputManager.js';
+import { WeaponSystem } from './systems/weaponSystem.js';
+import { ProjectileManager } from './systems/projectileManager.js';
+import { CollisionSystem } from './systems/collisionSystem.js';
+import { DoorSystem } from './systems/doorSystem.js';
+import { buildCastle } from './world/castle.js';
+import { CAMERA } from './config.js';
+
+/**
+ * Entry point of the FPAA prototype. Its only responsibility is to create
+ * the scene and every game system, wire them together and drive the
+ * render loop - the systems themselves (imported above) own all the actual
+ * gameplay logic, which will be filled in over the next development steps.
+ */
+
+// ---------------------------------------------------------------------------
+// Scene and systems bootstrap
+// ---------------------------------------------------------------------------
+const { scene, renderer } = createScene();
+
+const cameraManager = new CameraManager(renderer.domElement, CAMERA.initialPosition);
+scene.add(cameraManager.camera);
+
+const inputManager = new InputManager(renderer.domElement);
+const collisionSystem = new CollisionSystem(scene);
+const projectileManager = new ProjectileManager(scene, collisionSystem);
+const weaponSystem = new WeaponSystem(cameraManager.camera, projectileManager);
+const doorSystem = new DoorSystem();
+
+buildCastle(scene, collisionSystem, doorSystem);
+weaponSystem.createGunMesh();
+
+// ---------------------------------------------------------------------------
+// Pointer lock UX: click the instructions overlay to enter first-person
+// mode, matching the #blocker/#instructions pattern used in
+// examples/exampleFirstPerson.js.
+// ---------------------------------------------------------------------------
+const blocker = document.getElementById('blocker');
+const instructions = document.getElementById('instructions');
+
+instructions.addEventListener('click', () => cameraManager.lock());
+
+cameraManager.onLockChange({
+   onLock: () => {
+      instructions.style.display = 'none';
+      blocker.style.display = 'none';
+   },
+   onUnlock: () => {
+      blocker.style.display = 'block';
+      instructions.style.display = '';
+   },
+});
+
+// ---------------------------------------------------------------------------
+// Shooting input: every mouse click (left or right button) fires one shot.
+// ---------------------------------------------------------------------------
+renderer.domElement.addEventListener('mousedown', () => weaponSystem.fire());
+
+// Listen window size changes
+window.addEventListener('resize', () => onWindowResize(cameraManager.getActiveCamera(), renderer));
+
+// ---------------------------------------------------------------------------
+// Render loop
+// ---------------------------------------------------------------------------
+const clock = new THREE.Timer();
+
+render();
+function render() {
+   requestAnimationFrame(render);
+
+   clock.update();
+   const delta = clock.getDelta();
+
+   inputManager.update();
+   if (inputManager.isOrbitToggleRequested()) cameraManager.toggleOrbitMode();
+
+   cameraManager.update(delta);
+   projectileManager.update(delta);
+   doorSystem.update(cameraManager.camera.position);
+
+   renderer.render(scene, cameraManager.getActiveCamera());
+}

@@ -1,0 +1,52 @@
+/*
+ * Base reset for the game screen: the WebGL canvas must fill the whole
+ * window with no scrollbars, following the same reset used in
+ * html/resources/menuFirstPerson.css.
+ */
+body,
+html {
+   width: 100%;
+   height: 100%;
+   margin: 0;
+   overflow: hidden;
+}
+
+/*
+ * Crosshair: fixed at the center of the viewport, indicating both where the
+ * player is looking and the direction projectiles will be fired towards.
+ * Purely decorative (pointer-events: none) so it never blocks mouse input.
+ */
+#crosshair {
+   position: fixed;
+   top: 50%;
+   left: 50%;
+   width: 20px;
+   height: 20px;
+   margin: -10px 0 0 -10px;
+   pointer-events: none;
+   z-index: 10;
+}
+
+#crosshair::before,
+#crosshair::after {
+   content: "";
+   position: absolute;
+   background: rgba(255, 255, 255, 0.85);
+   box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+}
+
+/* Horizontal bar of the crosshair. */
+#crosshair::before {
+   left: 0;
+   top: 9px;
+   width: 20px;
+   height: 2px;
+}
+
+/* Vertical bar of the crosshair. */
+#crosshair::after {
+   left: 9px;
+   top: 0;
+   width: 2px;
+   height: 20px;
+}
