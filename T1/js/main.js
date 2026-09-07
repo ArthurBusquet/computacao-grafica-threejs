@@ -44,6 +44,13 @@ const instructions = document.getElementById('instructions');
 
 instructions.addEventListener('click', () => cameraManager.lock());
 
+// Any key also starts/resumes first-person play, not just clicking the
+// overlay. Guarded on the overlay actually being shown so it doesn't keep
+// re-requesting pointer lock on every keystroke during normal gameplay.
+window.addEventListener('keydown', () => {
+   if (blocker.style.display !== 'none') cameraManager.lock();
+});
+
 cameraManager.onLockChange({
    onLock: () => {
       instructions.style.display = 'none';
@@ -58,6 +65,11 @@ cameraManager.onLockChange({
       instructions.style.display = '';
    },
 });
+
+// The gun (crosshair is hidden purely via CSS, see css/T1.css) only makes
+// sense while actually playing in first-person, not while inspecting the
+// scene from the orbital camera.
+cameraManager.onOrbitModeChange((isOrbitMode) => weaponSystem.setVisible(!isOrbitMode));
 
 // ---------------------------------------------------------------------------
 // Shooting input: every left/right mouse click fires one shot, but only

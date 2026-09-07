@@ -12,6 +12,30 @@ html {
 }
 
 /*
+ * The system cursor never belongs over the game: the crosshair is the only
+ * aiming indicator, and pressing any key (not clicking) starts play. This
+ * only affects how the pointer is drawn while it is over this page - it
+ * has no effect on the OS cursor elsewhere, which is why alt-tabbing away
+ * or minimizing the window still shows the normal cursor everywhere else.
+ */
+body {
+   cursor: none;
+}
+
+/*
+ * Restored while orbiting (see CameraManager), since OrbitControls is
+ * driven by dragging/scrolling the visible mouse cursor.
+ */
+body.orbit-mode {
+   cursor: default;
+}
+
+/* The crosshair only makes sense while aiming in first-person. */
+body.orbit-mode #crosshair {
+   display: none;
+}
+
+/*
  * Crosshair: fixed at the center of the viewport, indicating both where the
  * player is looking and the direction projectiles will be fired towards.
  * Purely decorative (pointer-events: none) so it never blocks mouse input.

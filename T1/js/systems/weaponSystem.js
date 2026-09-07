@@ -49,6 +49,15 @@ export class WeaponSystem {
    }
 
    /**
+    * Shows or hides the gun model, e.g. while the orbital inspection
+    * camera is active, where there is no first-person weapon to display.
+    * @param {boolean} visible
+    */
+   setVisible(visible) {
+      if (this.gunMesh) this.gunMesh.visible = visible;
+   }
+
+   /**
     * Attempts to fire a shot towards the direction the crosshair is
     * pointing at (i.e. the camera's forward vector), respecting
     * WEAPON.fireCooldown so a single click can't be double-counted.

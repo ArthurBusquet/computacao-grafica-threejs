@@ -3,8 +3,6 @@ import { PointerLockControls } from '../../../build/jsm/controls/PointerLockCont
 import { OrbitControls } from '../../../build/jsm/controls/OrbitControls.js';
 import { CAMERA, PLAYER, KEY_BINDINGS } from '../config.js';
 
-const FORWARD_DIRECTION = new THREE.Vector3();
-
 /**
  * CameraManager centralizes every camera-related concern of the game:
  *  - the first-person camera, driven by PointerLockControls. Mouse look is
@@ -44,6 +42,18 @@ export class CameraManager {
       // Free inspection control, only enabled while orbit mode is active.
       this.orbitControls = new OrbitControls(this.camera, domElement);
       this.orbitControls.enabled = false;
+      this.orbitControls.enableDamping = false;
+      this.orbitControls.enablePan = true;
+      this.orbitControls.minDistance = CAMERA.orbitMinDistance;
+      this.orbitControls.maxDistance = CAMERA.orbitMaxDistance;
+      this.orbitControls.maxPolarAngle = Math.PI / 2 - 0.05;
+      this.orbitControls.target.copy(CAMERA.orbitTarget);
+
+      // OrbitControls.update() runs in its constructor and would otherwise
+      // leave the FPS camera looking at the orbit target.
+      this.camera.position.copy(initialPosition);
+      this.camera.quaternion.identity();
+      this.camera.up.set(0, 1, 0);
 
       // Snapshot of the first-person transform, used to restore the
       // player's exact position/orientation when leaving orbit mode.
@@ -75,6 +85,7 @@ export class CameraManager {
 
    /** Requests the browser's pointer lock, starting first-person control. */
    lock() {
+      if (this.isOrbitMode) return;
       this.firstPersonControls.lock();
    }
 
@@ -90,6 +101,17 @@ export class CameraManager {
    }
 
    /**
+    * Registers a callback invoked right after orbit mode is toggled, so
+    * other systems (e.g. hiding the first-person weapon/crosshair while
+    * inspecting the scene) can react without CameraManager needing to know
+    * about them.
+    * @param {(isOrbitMode: boolean) => void} callback
+    */
+   onOrbitModeChange(callback) {
+      this._orbitModeChangeCallback = callback;
+   }
+
+   /**
     * Toggles between first-person and orbital camera modes, preserving the
     * player's first-person position/orientation across the switch.
     */
@@ -101,6 +123,8 @@ export class CameraManager {
       } else {
          this._exitOrbitMode();
       }
+
+      if (this._orbitModeChangeCallback) this._orbitModeChangeCallback(this.isOrbitMode);
    }
 
    /** Saves the current first-person transform and hands control over to OrbitControls. */
@@ -112,12 +136,15 @@ export class CameraManager {
       if (this.firstPersonControls.isLocked) this.firstPersonControls.unlock();
       this.firstPersonControls.enabled = false;
 
-      // Orbit around the point the player was looking at, not around the
-      // camera's own position, otherwise there would be nothing to orbit.
-      this.firstPersonControls.getDirection(FORWARD_DIRECTION);
-      this.orbitControls.target
-         .copy(this.camera.position)
-         .addScaledVector(FORWARD_DIRECTION, CAMERA.orbitTargetDistance);
+      // Jump to a wide overview vantage point so the whole modeled castle
+      // is visible while inspecting it, instead of orbiting tightly around
+      // wherever the player happened to be standing/looking.
+      this.camera.position.copy(CAMERA.orbitPosition);
+      this.orbitControls.target.copy(CAMERA.orbitTarget);
+
+      // Orbiting is driven by dragging the visible mouse cursor, unlike
+      // first-person mode where it stays hidden (see css/T1.css).
+      document.body.classList.add('orbit-mode');
 
       this.orbitControls.enabled = true;
       this.orbitControls.update();
@@ -126,9 +153,11 @@ export class CameraManager {
    /** Hands control back to PointerLockControls, restoring the saved first-person transform. */
    _exitOrbitMode() {
       this.orbitControls.enabled = false;
+      document.body.classList.remove('orbit-mode');
 
       this.camera.position.copy(this.savedFirstPersonState.position);
       this.camera.quaternion.copy(this.savedFirstPersonState.quaternion);
+      this.camera.updateMatrixWorld();
 
       this.firstPersonControls.enabled = true;
       this.firstPersonControls.lock();
