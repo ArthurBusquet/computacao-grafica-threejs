@@ -50,6 +50,7 @@ cameraManager.onLockChange({
       blocker.style.display = 'none';
    },
    onUnlock: () => {
+      if (cameraManager.isOrbitMode) return;
       blocker.style.display = 'block';
       instructions.style.display = '';
    },
@@ -76,7 +77,13 @@ function render() {
    const delta = clock.getDelta();
 
    inputManager.update();
-   if (inputManager.isOrbitToggleRequested()) cameraManager.toggleOrbitMode();
+   if (inputManager.isOrbitToggleRequested()) {
+      cameraManager.toggleOrbitMode();
+      if (cameraManager.isOrbitMode) {
+         instructions.style.display = 'none';
+         blocker.style.display = 'none';
+      }
+   }
 
    cameraManager.update(delta);
    projectileManager.update(delta);

@@ -1,17 +1,217 @@
+import { CASTLE } from '../config.js';
+
 /**
- * Builds the exterior of the castle: the rectangular curtain walls, the
- * circular corner towers and the gatehouse with the animated main door,
- * modeled after the Castelo de Bodiam reference. Everything must be built
- * exclusively from THREE primitives (boxes and cylinders) - no imported
- * models are allowed for this assignment.
+ * Rectangular curtain walls, six outward-projecting towers, main gate and
+ * a placeholder climb up to the wall-walk. Built only from THREE primitives.
  *
- * TODO (Etapa: Modelagem do ambiente): implement the actual geometry.
- * Left as a stub for this first structuring pass so the project already
- * has the right place to grow the exterior modeling code into.
- *
- * @param {THREE.Scene} scene
- * @param {import('../systems/collisionSystem.js').CollisionSystem} collisionSystem walls/towers should be registered here as they are built
- * @param {import('../systems/doorSystem.js').DoorSystem} doorSystem the main gate should be registered here once modeled
+ * @param {THREE.Object3D} _parent castle group the helpers already add meshes to
+ * @param {ReturnType<import('./castleHelpers.js').createHelpers>} helpers
+ * @param {Record<string, THREE.Material>} materials
  */
-export function buildCastleExterior(scene, collisionSystem, doorSystem) {
+export function buildCastleExterior(_parent, helpers, materials) {
+  createWalls(helpers, materials);
+  createTowers(helpers, materials);
+  createMainGate(helpers, materials);
+  createWallTopAccess(helpers, materials);
+}
+
+function createWalls(helpers, materials) {
+  const { width, depth, wallHeight, wallThickness, gateWidth } = CASTLE;
+  const halfW = width / 2;
+  const halfD = depth / 2;
+  const wallY = wallHeight / 2;
+  const t = wallThickness;
+
+  const sideLength = depth - 2 * t;
+  const frontZ = halfD - t / 2;
+  const backZ = -halfD + t / 2;
+  const leftX = -halfW + t / 2;
+  const rightX = halfW - t / 2;
+  const sideWidth = (width - gateWidth) / 2;
+
+  helpers.createBlock(
+    sideWidth,
+    wallHeight,
+    t,
+    -gateWidth / 2 - sideWidth / 2,
+    wallY,
+    frontZ,
+    materials.wall,
+  );
+  helpers.createBlock(
+    sideWidth,
+    wallHeight,
+    t,
+    gateWidth / 2 + sideWidth / 2,
+    wallY,
+    frontZ,
+    materials.wall,
+  );
+
+  const lintelHeight = wallHeight - CASTLE.gateHeight;
+  helpers.createBlock(
+    gateWidth,
+    lintelHeight,
+    t,
+    0,
+    CASTLE.gateHeight + lintelHeight / 2,
+    frontZ,
+    materials.wall,
+  );
+
+  helpers.createBlock(width, wallHeight, t, 0, wallY, backZ, materials.wall);
+  helpers.createBlock(
+    t,
+    wallHeight,
+    sideLength,
+    leftX,
+    wallY,
+    0,
+    materials.wall,
+  );
+  helpers.createBlock(
+    t,
+    wallHeight,
+    sideLength,
+    rightX,
+    wallY,
+    0,
+    materials.wall,
+  );
+}
+
+/**
+ * Six towers sit outside the curtain walls: four round towers at the
+ * corners and two parallelepiped towers at the midpoints of the sides.
+ * Only a small overlap of each tower stays inside the walls.
+ */
+function createTowers(helpers, materials) {
+  const radius = CASTLE.towerDiameter / 2;
+  const halfW = CASTLE.width / 2;
+  const halfD = CASTLE.depth / 2;
+  const cornerOut = radius - CASTLE.towerOverlapCorners;
+  const sideOut = radius - CASTLE.towerOverlapSide;
+  const cornerX = halfW + cornerOut;
+  const cornerZ = halfD + cornerOut;
+  const sideX = halfW + sideOut;
+
+  createRoundTower(helpers, materials, -cornerX, cornerZ);
+  createRoundTower(helpers, materials, cornerX, cornerZ);
+  createRoundTower(helpers, materials, -cornerX, -cornerZ);
+  createRoundTower(helpers, materials, cornerX, -cornerZ);
+
+  createSquareTower(helpers, materials, -sideX, 0);
+  createSquareTower(helpers, materials, sideX, 0);
+}
+
+function createRoundTower(helpers, materials, x, z) {
+  const radius = CASTLE.towerDiameter / 2;
+  helpers.createCylinder(radius, CASTLE.towerHeight, x, z, materials.tower);
+  addTowerFloor(helpers, materials, x, z, radius);
+  addRoundParapet(helpers, materials, x, z, radius);
+}
+
+function createSquareTower(helpers, materials, x, z) {
+  const size = CASTLE.towerDiameter;
+  helpers.createBlock(size, CASTLE.towerHeight, size, x, CASTLE.towerHeight / 2, z, materials.tower);
+  addTowerFloor(helpers, materials, x, z, size / 2, true);
+  addSquareParapet(helpers, materials, x, z, size);
+}
+
+function addTowerFloor(helpers, materials, x, z, radius, isSquare = false) {
+  const thickness = CASTLE.towerFloorThickness;
+  const y = CASTLE.towerHeight + thickness / 2;
+  if (isSquare) {
+    const size = radius * 2;
+    helpers.createBlock(size, thickness, size, x, y, z, materials.platform);
+    return;
+  }
+  const floor = helpers.createCylinder(radius, thickness, x, z, materials.platform);
+  floor.position.y = y;
+}
+
+function addRoundParapet(helpers, materials, x, z, radius) {
+  const { towerParapetHeight: height, towerParapetThickness: thickness } = CASTLE;
+  const y = CASTLE.towerHeight + CASTLE.towerFloorThickness;
+  const segments = 16;
+  const ringR = radius - thickness / 2;
+  const chord = 2 * ringR * Math.tan(Math.PI / segments) + 0.04;
+
+  for (let i = 0; i < segments; i++) {
+    const angle = (i / segments) * Math.PI * 2;
+    const bx = x + Math.cos(angle) * ringR;
+    const bz = z + Math.sin(angle) * ringR;
+    const segment = helpers.createBlock(
+      thickness,
+      height,
+      chord,
+      bx,
+      y + height / 2,
+      bz,
+      materials.tower,
+    );
+    segment.rotation.y = -angle;
+  }
+}
+
+function addSquareParapet(helpers, materials, x, z, size) {
+  const { towerParapetHeight: height, towerParapetThickness: thickness } = CASTLE;
+  const y = CASTLE.towerHeight + CASTLE.towerFloorThickness + height / 2;
+  const half = size / 2;
+  const innerLen = size - 2 * thickness;
+
+  helpers.createBlock(size, height, thickness, x, y, z + half - thickness / 2, materials.tower);
+  helpers.createBlock(size, height, thickness, x, y, z - half + thickness / 2, materials.tower);
+  helpers.createBlock(thickness, height, innerLen, x + half - thickness / 2, y, z, materials.tower);
+  helpers.createBlock(thickness, height, innerLen, x - half + thickness / 2, y, z, materials.tower);
+}
+
+function createMainGate(helpers, materials) {
+  const z = CASTLE.depth / 2 - CASTLE.wallThickness / 2;
+  helpers.createBlock(
+    CASTLE.gateWidth,
+    CASTLE.gateHeight,
+    CASTLE.gateThickness,
+    0,
+    CASTLE.gateHeight / 2,
+    z,
+    materials.door,
+  );
+}
+
+function createWallTopAccess(helpers, materials) {
+  const innerX = -CASTLE.width / 2 + CASTLE.wallThickness + 1.1;
+  const startZ = 6;
+
+  helpers.createSimpleStairs({
+    x: innerX,
+    z: startZ,
+    stepWidth: 2.2,
+    stepRise: 1,
+    stepRun: 1.4,
+    steps: 8,
+    material: materials.platform,
+    axis: 'z',
+    sign: -1,
+  });
+
+  const landingZ = startZ - 8 * 1.4 - 1;
+  helpers.createBlock(
+    2.4,
+    0.3,
+    3.2,
+    innerX,
+    CASTLE.wallHeight + 0.15,
+    landingZ,
+    materials.platform,
+  );
+  helpers.createBlock(
+    2.0,
+    0.3,
+    CASTLE.depth - 6,
+    innerX,
+    CASTLE.wallHeight + 0.15,
+    0,
+    materials.platform,
+  );
 }
