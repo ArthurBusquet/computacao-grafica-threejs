@@ -13,12 +13,6 @@ import { CAMERA } from '../config.js';
  * Both controls share the same THREE.PerspectiveCamera instance, so
  * switching modes only means enabling one set of controls and disabling
  * the other, while preserving the first-person transform in between.
- *
- * This structuring pass only wires the two THREE controls together and
- * exposes the toggle/update entry points main.js will call every frame.
- * The actual behaviour (WASD translation, mouse-look sensitivity, and the
- * save/restore of position+orientation when switching modes) is left as
- * TODOs for the "Controle de camera" development step.
  */
 export class CameraManager {
    /**
@@ -43,6 +37,18 @@ export class CameraManager {
       // Free inspection control, only enabled while orbit mode is active.
       this.orbitControls = new OrbitControls(this.camera, domElement);
       this.orbitControls.enabled = false;
+      this.orbitControls.enableDamping = false;
+      this.orbitControls.enablePan = true;
+      this.orbitControls.minDistance = CAMERA.orbitMinDistance;
+      this.orbitControls.maxDistance = CAMERA.orbitMaxDistance;
+      this.orbitControls.maxPolarAngle = Math.PI / 2 - 0.05;
+      this.orbitControls.target.copy(CAMERA.orbitTarget);
+
+      // OrbitControls.update() runs in its constructor and would otherwise
+      // leave the FPS camera looking at the orbit target.
+      this.camera.position.copy(initialPosition);
+      this.camera.quaternion.identity();
+      this.camera.up.set(0, 1, 0);
 
       // Snapshot of the first-person transform, used to restore the player's
       // exact position/orientation when leaving orbit mode.
@@ -61,6 +67,7 @@ export class CameraManager {
 
    /** Requests the browser's pointer lock, starting first-person control. */
    lock() {
+      if (this.isOrbitMode) return;
       this.firstPersonControls.lock();
    }
 
@@ -78,15 +85,42 @@ export class CameraManager {
    /**
     * Toggles between first-person and orbital camera modes, preserving the
     * player's first-person position/orientation across the switch.
-    *
-    * TODO (Etapa: Controle de camera): store this.camera's transform into
-    * this.savedFirstPersonState before enabling orbitControls, and restore
-    * it (plus re-lock the pointer) when switching back.
+    * Only one control is enabled at a time.
     */
    toggleOrbitMode() {
-      this.isOrbitMode = !this.isOrbitMode;
-      // TODO: enable/disable this.orbitControls and this.firstPersonControls
-      // accordingly, and save/restore the camera transform.
+      if (this.isOrbitMode) {
+         this._exitOrbitMode();
+      } else {
+         this._enterOrbitMode();
+      }
+   }
+
+   _enterOrbitMode() {
+      this.savedFirstPersonState.position.copy(this.camera.position);
+      this.savedFirstPersonState.quaternion.copy(this.camera.quaternion);
+
+      this.isOrbitMode = true;
+      this.firstPersonControls.enabled = false;
+      if (this.firstPersonControls.isLocked) {
+         this.firstPersonControls.unlock();
+      }
+
+      this.camera.position.copy(CAMERA.orbitPosition);
+      this.orbitControls.target.copy(CAMERA.orbitTarget);
+      this.orbitControls.enabled = true;
+      this.orbitControls.update();
+   }
+
+   _exitOrbitMode() {
+      this.orbitControls.enabled = false;
+
+      this.camera.position.copy(this.savedFirstPersonState.position);
+      this.camera.quaternion.copy(this.savedFirstPersonState.quaternion);
+      this.camera.updateMatrixWorld();
+
+      this.isOrbitMode = false;
+      this.firstPersonControls.enabled = true;
+      this.firstPersonControls.lock();
    }
 
    /**
@@ -94,11 +128,12 @@ export class CameraManager {
     *
     * TODO (Etapa: Movimentacao / Controle de camera): while in first-person
     * mode, read movement intent from InputManager and apply it through
-    * this.firstPersonControls.moveForward/moveRight. While in orbit mode,
-    * call this.orbitControls.update().
+    * this.firstPersonControls.moveForward/moveRight.
     * @param {number} delta seconds elapsed since the previous frame
     */
    update(delta) {
-      // Intentionally left blank for this structuring step.
+      if (this.isOrbitMode) {
+         this.orbitControls.update();
+      }
    }
 }
