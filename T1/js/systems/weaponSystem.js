@@ -1,13 +1,21 @@
+import * as THREE from 'three';
+import { setDefaultMaterial } from '../../../libs/util/util.js';
+import { WEAPON } from '../config.js';
+
+const MUZZLE_WORLD_POSITION = new THREE.Vector3();
+const FIRE_DIRECTION = new THREE.Vector3();
+
 /**
- * WeaponSystem owns the visual representation of the equipped weapon (a
+ * WeaponSystem owns the visual representation of the equipped weapon - a
  * cylinder standing in for a gun model, as requested for this first
- * prototype) and is the single entry point the rest of the game calls to
+ * prototype - and is the single entry point the rest of the game calls to
  * request a shot.
  *
- * Building the gun mesh and turning fire() into an actual projectile spawn
- * (positioned at the crosshair, aimed at the camera's look direction) is
- * left for the "Sistema de disparos" development step; only the class
- * shape and its collaborators are defined here.
+ * The gun is attached as a child of the camera, at the bottom of the
+ * viewport, so it moves together with the player's look direction and
+ * always appears to be held by the player. Every shot travels from the
+ * gun's muzzle towards the exact direction the crosshair (the center of
+ * the screen) is pointing at, i.e. the camera's forward vector.
  */
 export class WeaponSystem {
    /**
@@ -26,23 +34,35 @@ export class WeaponSystem {
     * Creates the placeholder cylinder "gun" and attaches it to the bottom
     * of the camera's view, so it moves together with the player's look
     * direction.
-    * TODO (Etapa: Sistema de disparos)
     */
    createGunMesh() {
-      // TODO: build a THREE.CylinderGeometry sized from WEAPON.gunLength/
-      // gunRadius, position it at the bottom of the viewport and add it as
-      // a child of this.camera.
+      const geometry = new THREE.CylinderGeometry(WEAPON.gunRadius, WEAPON.gunRadius, WEAPON.gunLength, 16);
+      const material = setDefaultMaterial(WEAPON.gunColor);
+
+      this.gunMesh = new THREE.Mesh(geometry, material);
+      // A cylinder's height runs along its local Y axis by default; rotate
+      // it so its length instead runs along the camera's forward (-Z) axis.
+      this.gunMesh.rotation.x = Math.PI / 2;
+      this.gunMesh.position.copy(WEAPON.gunOffset);
+
+      this.camera.add(this.gunMesh);
    }
 
    /**
     * Attempts to fire a shot towards the direction the crosshair is
-    * pointing at (i.e. the camera's forward vector).
-    * TODO (Etapa: Sistema de disparos): respect WEAPON.fireCooldown and
-    * delegate the actual sphere spawn to this.projectileManager.
+    * pointing at (i.e. the camera's forward vector), respecting
+    * WEAPON.fireCooldown so a single click can't be double-counted.
     */
    fire() {
-      // TODO: compute the muzzle origin (this.gunMesh's world position) and
-      // the camera's forward direction, then call
-      // this.projectileManager.spawnProjectile(origin, direction).
+      if (!this.gunMesh) return;
+
+      const now = performance.now() / 1000;
+      if (now - this.lastShotTime < WEAPON.fireCooldown) return;
+      this.lastShotTime = now;
+
+      this.gunMesh.getWorldPosition(MUZZLE_WORLD_POSITION);
+      FIRE_DIRECTION.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+
+      this.projectileManager.spawnProjectile(MUZZLE_WORLD_POSITION, FIRE_DIRECTION);
    }
 }

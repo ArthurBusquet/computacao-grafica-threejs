@@ -37,6 +37,10 @@ export const CAMERA = {
    near: 0.1,
    far: 1000,
    initialPosition: new THREE.Vector3(0, 1.7, 12),
+   // How far, in front of the player, the orbital camera's pivot is placed
+   // when entering orbit mode (so orbiting rotates around the area the
+   // player was looking at, instead of spinning around its own position).
+   orbitTargetDistance: 10,
 };
 
 /** Player capsule/collision dimensions and base movement speed. */
@@ -54,6 +58,11 @@ export const WEAPON = {
    maxTravelDistance: 100,
    gunLength: 0.6,
    gunRadius: 0.08,
+   // Offset, in the camera's local space, where the gun cylinder sits -
+   // slightly right, below and in front of the eye, like a held weapon.
+   gunOffset: new THREE.Vector3(0.35, -0.3, -0.6),
+   gunColor: 'rgb(40, 40, 40)',
+   projectileColor: 'rgb(255, 210, 60)',
 };
 
 /** General world/scene setup values. */

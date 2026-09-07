@@ -8,7 +8,7 @@ import { ProjectileManager } from './systems/projectileManager.js';
 import { CollisionSystem } from './systems/collisionSystem.js';
 import { DoorSystem } from './systems/doorSystem.js';
 import { buildCastle } from './world/castle.js';
-import { CAMERA } from './config.js';
+import { CAMERA, MOUSE_BUTTONS } from './config.js';
 
 /**
  * Entry point of the FPAA prototype. Its only responsibility is to create
@@ -25,7 +25,7 @@ const { scene, renderer } = createScene();
 const cameraManager = new CameraManager(renderer.domElement, CAMERA.initialPosition);
 scene.add(cameraManager.camera);
 
-const inputManager = new InputManager(renderer.domElement);
+const inputManager = new InputManager();
 const collisionSystem = new CollisionSystem(scene);
 const projectileManager = new ProjectileManager(scene, collisionSystem);
 const weaponSystem = new WeaponSystem(cameraManager.camera, projectileManager);
@@ -50,15 +50,28 @@ cameraManager.onLockChange({
       blocker.style.display = 'none';
    },
    onUnlock: () => {
+      // Leaving pointer lock also happens when the player toggles into
+      // orbit mode (see CameraManager); the overlay should only reappear
+      // when the player actually left first-person play (e.g. pressed Esc).
+      if (cameraManager.isOrbitMode) return;
       blocker.style.display = 'block';
       instructions.style.display = '';
    },
 });
 
 // ---------------------------------------------------------------------------
-// Shooting input: every mouse click (left or right button) fires one shot.
+// Shooting input: every left/right mouse click fires one shot, but only
+// while actively playing in first-person (not while orbiting the scene or
+// before the pointer is locked).
 // ---------------------------------------------------------------------------
-renderer.domElement.addEventListener('mousedown', () => weaponSystem.fire());
+renderer.domElement.addEventListener('mousedown', (event) => {
+   const isFireButton = event.button === MOUSE_BUTTONS.left || event.button === MOUSE_BUTTONS.right;
+   if (isFireButton && cameraManager.isFirstPersonActive()) weaponSystem.fire();
+});
+
+// The right mouse button also fires, so its default context menu must not
+// pop up while playing.
+renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 
 // Listen window size changes
 window.addEventListener('resize', () => onWindowResize(cameraManager.getActiveCamera(), renderer));
@@ -76,9 +89,8 @@ function render() {
    const delta = clock.getDelta();
 
    inputManager.update();
-   if (inputManager.isOrbitToggleRequested()) cameraManager.toggleOrbitMode();
 
-   cameraManager.update(delta);
+   cameraManager.update(delta, inputManager);
    projectileManager.update(delta);
    doorSystem.update(cameraManager.camera.position);
 
