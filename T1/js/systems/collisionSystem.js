@@ -1,84 +1,258 @@
+import * as THREE from 'three';
+import { PLAYER, WEAPON } from '../config.js';
+
+// Reused every query so no garbage is created per frame.
+const PLAYER_BOX = new THREE.Box3();
+const PROJECTILE_BOX = new THREE.Box3();
+const PROJECTILE_SIZE = new THREE.Vector3();
+const ALLOWED_MOVEMENT = new THREE.Vector3();
+
 /**
- * CollisionSystem is the single place responsible for every collision
- * query in the game:
- *  - the player sliding smoothly along straight walls instead of stopping
- *    or clipping through them;
- *  - climbing stairs feeling like walking up a ramp, without any vertical
- *    snapping/jitter;
- *  - falling from a higher block to a lower one being interpolated over
- *    time instead of teleporting instantly;
- *  - projectiles disappearing when they hit a wall or the floor.
+ * CollisionSystem is the single place responsible for every collision query
+ * in the game: the player sliding along walls, climbing stairs like a ramp,
+ * falling smoothly to lower ground, and projectiles disappearing on impact.
  *
- * Other systems register their meshes here (registerWall/registerFloor/
- * registerStairs) once the castle is modeled, and later query this system
- * every frame instead of doing raycasts/bounding-box checks themselves.
- *
- * Only the registration API and method signatures are defined in this
- * structuring pass; the actual collision math is implemented in the
- * dedicated "Sistema de colisao" development step.
+ * Everything is done with bounding boxes (THREE.Box3 + intersectsBox), as in
+ * examples/exampleCollision.js. The castle doesn't move, so each mesh's box is
+ * computed once at registration; only the doors are refreshed every frame.
  */
 export class CollisionSystem {
    /** @param {THREE.Scene} scene */
    constructor(scene) {
       this.scene = scene;
-      /** @type {THREE.Object3D[]} */
-      this.walls = [];
-      /** @type {THREE.Object3D[]} */
-      this.floors = [];
-      /** @type {THREE.Object3D[]} */
-      this.stairs = [];
+
+      /**
+       * Walls, floors and stairs share this list: a box blocks horizontally
+       * and supports vertically in exactly the same way. What makes a step
+       * different from a wall is only its height, handled by PLAYER.stepHeight.
+       * @type {Array<{mesh: THREE.Object3D, box: THREE.Box3}>}
+       */
+      this.solids = [];
+
+      this.solidMeshes = [];
+
+      /**
+       * Subset of this.solids whose meshes move (the doors). Their boxes are
+       * recomputed every frame in update(), like the moving asset in
+       * examples/exampleCollision.js.
+       * @type {Array<{mesh: THREE.Object3D, box: THREE.Box3}>}
+       */
+      this.movingSolids = [];
    }
 
-   /** Registers a mesh the player should slide along instead of crossing. */
+   /** Call once per frame, before the player and projectiles are updated. */
+   update() {
+      for (let i = 0; i < this.movingSolids.length; i++) {
+         const solid = this.movingSolids[i];
+         solid.mesh.updateWorldMatrix(true, true, true);
+         solid.box.setFromObject(solid.mesh);
+      }
+   }
+
+   // ------------------------------------------------------------------
+   // World registration
+   // ------------------------------------------------------------------
+
+   /**
+    * Registers a mesh the player slides along, can stand on, and shots hit.
+    * Its box is computed once, so use registerMovingSolid for meshes that
+    * will be animated.
+    */
+   registerSolid(mesh) {
+      if (!mesh || this.solidMeshes.includes(mesh)) return;
+
+      mesh.updateWorldMatrix(true, true, true);
+      this.solids.push({ mesh, box: new THREE.Box3().setFromObject(mesh) });
+      this.solidMeshes.push(mesh);
+   }
+
+   registerMovingSolid(mesh) {
+      if (!mesh || this.solidMeshes.includes(mesh)) return;
+
+      this.registerSolid(mesh);
+      this.movingSolids.push(this.solids[this.solids.length - 1]);
+   }
+
+   registerGroup(group) {
+      if (!group) return;
+
+      group.updateWorldMatrix(true, true, true);
+      group.traverse((child) => {
+         if (!child.isMesh || child.userData.noCollision) return;
+         if (child.userData.isDoor) this.registerMovingSolid(child);
+         else this.registerSolid(child);
+      });
+   }
+
+   /** Removes a mesh from the system entirely. */
+   unregisterSolid(mesh) {
+      const index = this.solidMeshes.indexOf(mesh);
+      if (index === -1) return;
+
+      const [solid] = this.solids.splice(index, 1);
+      this.solidMeshes.splice(index, 1);
+
+      const movingIndex = this.movingSolids.indexOf(solid);
+      if (movingIndex !== -1) this.movingSolids.splice(movingIndex, 1);
+   }
+
    registerWall(mesh) {
-      this.walls.push(mesh);
+      this.registerSolid(mesh);
    }
 
-   /** Registers a mesh that supports the player's/projectiles' vertical position. */
    registerFloor(mesh) {
-      this.floors.push(mesh);
+      this.registerSolid(mesh);
    }
 
-   /** Registers a mesh that should be climbed smoothly, like a ramp. */
    registerStairs(mesh) {
-      this.stairs.push(mesh);
+      this.registerSolid(mesh);
+   }
+
+   // ------------------------------------------------------------------
+   // Player collision
+   // ------------------------------------------------------------------
+
+   /**
+    * Builds the player box in PLAYER_BOX, offset by (offsetX, offsetZ).
+    *
+    * Its bottom sits PLAYER.stepHeight above the feet, not at them, so
+    * anything shorter than a step passes underneath and doesn't block -
+    * climbing onto it is resolveFalling()'s job.
+    *
+    * @param {THREE.Vector3} position camera (eye) position
+    */
+   _updatePlayerBox(position, offsetX = 0, offsetZ = 0) {
+      const x = position.x + offsetX;
+      const z = position.z + offsetZ;
+      const feetY = position.y - PLAYER.height;
+
+      PLAYER_BOX.min.set(x - PLAYER.radius, feetY + PLAYER.stepHeight, z - PLAYER.radius);
+      PLAYER_BOX.max.set(x + PLAYER.radius, position.y, z + PLAYER.radius);
+   }
+
+   /** True if the offset player box touches any solid. */
+   _collidesAt(position, offsetX, offsetZ) {
+      this._updatePlayerBox(position, offsetX, offsetZ);
+
+      for (let i = 0; i < this.solids.length; i++) {
+         if (this.solids[i].box.intersectsBox(PLAYER_BOX)) return true;
+      }
+      return false;
    }
 
    /**
-    * Resolves the player's intended movement against the registered walls,
-    * sliding along them instead of stopping or clipping through when the
-    * desired movement isn't perfectly parallel to a wall.
-    * TODO (Etapa: Sistema de colisao)
+    * Resolves the player's intended movement against the walls.
+    *
+    * X and Z are tested separately: the axis that would hit is dropped and
+    * the other one is kept, which is what makes the player slide along a wall
+    * instead of stopping. Z is tested with the approved X already applied, so
+    * corners don't let the player through.
+    *
     * @param {THREE.Object3D} player
     * @param {THREE.Vector3} desiredMovement movement requested this frame, in world space
-    * @param {number} delta seconds elapsed since the previous frame
-    * @returns {THREE.Vector3} movement actually allowed after collision resolution
+    * @returns {THREE.Vector3} movement actually allowed
     */
-   resolvePlayerMovement(player, desiredMovement, delta) {
-      return desiredMovement;
+   resolvePlayerMovement(player, desiredMovement) {
+      ALLOWED_MOVEMENT.set(0, 0, 0);
+
+      if (desiredMovement.x !== 0 && !this._collidesAt(player.position, desiredMovement.x, 0)) {
+         ALLOWED_MOVEMENT.x = desiredMovement.x;
+      }
+
+      if (
+         desiredMovement.z !== 0 &&
+         !this._collidesAt(player.position, ALLOWED_MOVEMENT.x, desiredMovement.z)
+      ) {
+         ALLOWED_MOVEMENT.z = desiredMovement.z;
+      }
+
+      return ALLOWED_MOVEMENT;
    }
 
    /**
-    * Smoothly interpolates the player's height when walking off a ledge
-    * onto lower ground, instead of snapping down instantly.
-    * TODO (Etapa: Sistema de colisao)
+    * Height of the surface holding the player up: the highest box top under
+    * their footprint that is still within one step of their feet, or null if
+    * there is none.
+    *
+    * Reusing the boxes of the horizontal test, instead of a downward ray,
+    * keeps the two tests from contradicting each other: a box low enough to
+    * stand on is also too low to block. A single ray would slip through the
+    * seam between two neighbouring steps and drop the player.
+    *
+    * @param {THREE.Vector3} position camera (eye) position
+    * @returns {number|null}
+    */
+   _findSupportY(position) {
+      const feetY = position.y - PLAYER.height;
+      const highestReachableY = feetY + PLAYER.stepHeight;
+      const r = PLAYER.supportRadius;
+      const minX = position.x - r;
+      const maxX = position.x + r;
+      const minZ = position.z - r;
+      const maxZ = position.z + r;
+
+      let supportY = null;
+
+      for (let i = 0; i < this.solids.length; i++) {
+         const box = this.solids[i].box;
+
+         if (box.max.y > highestReachableY) continue;
+         if (box.max.x < minX || box.min.x > maxX) continue;
+         if (box.max.z < minZ || box.min.z > maxZ) continue;
+
+         if (supportY === null || box.max.y > supportY) supportY = box.max.y;
+      }
+
+      return supportY;
+   }
+
+   /**
+    * Moves the player's height towards the surface underneath them.
+    *
+    * Both climbing (a step just ahead) and falling (walked off a platform)
+    * happen at a fixed speed, never in one go: that is what makes stairs feel
+    * like a ramp and falls interpolate over time instead of teleport.
+    *
     * @param {THREE.Object3D} player
     * @param {number} delta seconds elapsed since the previous frame
     */
    resolveFalling(player, delta) {
-      // TODO: detect when the player is above empty space (no floor/stairs
-      // directly beneath) and interpolate its Y position towards the
-      // ground below over time, rather than assigning it immediately.
+      const supportY = this._findSupportY(player.position);
+      if (supportY === null) return;
+
+      const targetY = supportY + PLAYER.height;
+      const difference = targetY - player.position.y;
+
+      // Already resting: snap exactly, so it doesn't jitter around the target.
+      if (Math.abs(difference) < 0.001) {
+         player.position.y = targetY;
+         return;
+      }
+
+      const speed = difference > 0 ? PLAYER.climbSpeed : PLAYER.fallSpeed;
+      const stepAmount = speed * delta;
+
+      if (Math.abs(difference) <= stepAmount) player.position.y = targetY;
+      else player.position.y += Math.sign(difference) * stepAmount;
    }
 
+   // ------------------------------------------------------------------
+   // Projectile collision
+   // ------------------------------------------------------------------
+
    /**
-    * Checks whether a projectile has hit a registered wall or floor and
-    * should therefore be removed.
-    * TODO (Etapa: Sistema de colisao)
+    * Whether a projectile hit a wall or the floor and should be removed.
     * @param {THREE.Object3D} projectileMesh
     * @returns {boolean}
     */
    checkProjectileCollision(projectileMesh) {
+      const diameter = WEAPON.projectileRadius * 2;
+      PROJECTILE_SIZE.set(diameter, diameter, diameter);
+      PROJECTILE_BOX.setFromCenterAndSize(projectileMesh.position, PROJECTILE_SIZE);
+
+      for (let i = 0; i < this.solids.length; i++) {
+         if (this.solids[i].box.intersectsBox(PROJECTILE_BOX)) return true;
+      }
       return false;
    }
 }
