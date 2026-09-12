@@ -20,18 +20,23 @@ import { CAMERA, MOUSE_BUTTONS } from './config.js';
 // ---------------------------------------------------------------------------
 // Scene and systems bootstrap
 // ---------------------------------------------------------------------------
-const { scene, renderer } = createScene();
+const { scene, renderer, groundPlane } = createScene();
 
-const cameraManager = new CameraManager(renderer.domElement, CAMERA.initialPosition);
+const collisionSystem = new CollisionSystem(scene);
+
+const cameraManager = new CameraManager(renderer.domElement, CAMERA.initialPosition, collisionSystem);
 scene.add(cameraManager.camera);
 
 const inputManager = new InputManager();
-const collisionSystem = new CollisionSystem(scene);
 const projectileManager = new ProjectileManager(scene, collisionSystem);
 const weaponSystem = new WeaponSystem(cameraManager.camera, projectileManager);
 const doorSystem = new DoorSystem();
 
-buildCastle(scene, collisionSystem, doorSystem);
+const castle = buildCastle(scene, collisionSystem, doorSystem);
+
+collisionSystem.registerFloor(groundPlane);
+collisionSystem.registerGroup(castle);
+
 weaponSystem.createGunMesh();
 
 // ---------------------------------------------------------------------------
@@ -101,6 +106,8 @@ function render() {
    const delta = clock.getDelta();
 
    inputManager.update();
+
+   collisionSystem.update();
 
    cameraManager.update(delta, inputManager);
    projectileManager.update(delta);
