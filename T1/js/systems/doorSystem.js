@@ -1,37 +1,68 @@
+import { DOOR } from '../config.js';
+
 /**
- * DoorSystem tracks every animated door in the castle - the main gate and
- * the two interior building doors, at minimum - and opens each one with an
- * animation coherent with its purpose once the player gets close enough.
+ * Opens each registered French doorway when the player is close enough
+ * (`isNear`) and closes it again when they walk away. Each leaf rotates
+ * around its hinge in a quarter-circle (semicircular arc) toward the
+ * interior of the structure.
  *
- * Doors are registered once they are modeled (world/castleExterior.js and
- * world/castleInterior.js), and this system is polled once per frame from
- * main.js with the player's current position.
- *
- * TODO (future step, once doors are modeled): implement the proximity
- * check and the actual open/close animation (e.g. rotating doorMesh around
- * its hinge pivot).
+ * Collision boxes of the leaves are refreshed by CollisionSystem because
+ * those meshes are tagged `userData.isDoor` and registered as moving solids.
  */
 export class DoorSystem {
    constructor() {
-      /** @type {Array<{doorMesh: THREE.Object3D, hinge: THREE.Object3D, triggerDistance: number, isOpen: boolean}>} */
+      /** @type {Array<{
+       *   triggerPoint: THREE.Vector3,
+       *   triggerDistance: number,
+       *   isNear: boolean,
+       *   isOpen: boolean,
+       *   openAmount: number,
+       *   leaves: Array<{hinge: THREE.Object3D, openAngle: number}>
+       * }>} */
       this.doors = [];
    }
 
    /**
-    * @param {THREE.Object3D} doorMesh the door's visible geometry
-    * @param {THREE.Object3D} hinge pivot the door should rotate around while opening/closing
-    * @param {number} triggerDistance distance, in world units, within which the door opens
+    * @param {{
+    *   triggerPoint: THREE.Vector3,
+    *   triggerDistance?: number,
+    *   leaves: Array<{hinge: THREE.Object3D, openAngle: number}>
+    * }} doorway
     */
-   registerDoor(doorMesh, hinge, triggerDistance) {
-      this.doors.push({ doorMesh, hinge, triggerDistance, isOpen: false });
+   registerDoor(doorway) {
+      this.doors.push({
+         triggerPoint: doorway.triggerPoint,
+         triggerDistance: doorway.triggerDistance ?? DOOR.triggerDistance,
+         leaves: doorway.leaves,
+         isNear: false,
+         isOpen: false,
+         openAmount: 0,
+      });
    }
 
    /**
-    * @param {THREE.Vector3} playerPosition current position of the player/camera
+    * `isNear` is the boolean that decides whether the player is on the way
+    * to (or standing at) this doorway.
+    *
+    * @param {THREE.Vector3} playerPosition
+    * @param {number} delta
     */
-   update(playerPosition) {
-      // TODO: for each entry in this.doors, compare its distance to
-      // playerPosition against triggerDistance and animate it open/closed
-      // accordingly.
+   update(playerPosition, delta = 1 / 60) {
+      for (let i = 0; i < this.doors.length; i++) {
+         const door = this.doors[i];
+         const dx = playerPosition.x - door.triggerPoint.x;
+         const dz = playerPosition.z - door.triggerPoint.z;
+         door.isNear = dx * dx + dz * dz <= door.triggerDistance * door.triggerDistance;
+         door.isOpen = door.isNear;
+
+         const target = door.isNear ? 1 : 0;
+         const t = 1 - Math.exp(-DOOR.openSpeed * delta);
+         door.openAmount += (target - door.openAmount) * t;
+
+         for (let j = 0; j < door.leaves.length; j++) {
+            const leaf = door.leaves[j];
+            leaf.hinge.rotation.y = leaf.openAngle * door.openAmount;
+         }
+      }
    }
 }

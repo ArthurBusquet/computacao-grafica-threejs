@@ -1,4 +1,4 @@
-import { CASTLE, STAIR } from '../config.js';
+import { CASTLE, STAIR, DOOR } from '../config.js';
 
 /**
  * Rectangular curtain walls, six outward-projecting towers, main gate and
@@ -8,10 +8,11 @@ import { CASTLE, STAIR } from '../config.js';
  * @param {ReturnType<import('./castleHelpers.js').createHelpers>} helpers
  * @param {Record<string, THREE.Material>} materials
  */
-export function buildCastleExterior(_parent, helpers, materials) {
+export function buildCastleExterior(_parent, helpers, materials, doorSystem) {
   createWalls(helpers, materials);
   createTowers(helpers, materials);
-  createMainGate(helpers, materials);
+  createMainGate(helpers, materials, doorSystem);
+  createCauseway(helpers, materials);
   createWallTopAccess(helpers, materials);
 }
 
@@ -113,7 +114,15 @@ function createRoundTower(helpers, materials, x, z) {
 
 function createSquareTower(helpers, materials, x, z) {
   const size = CASTLE.towerDiameter;
-  helpers.createBlock(size, CASTLE.towerHeight, size, x, CASTLE.towerHeight / 2, z, materials.tower);
+  helpers.createBlock(
+    size,
+    CASTLE.towerHeight,
+    size,
+    x,
+    CASTLE.towerHeight / 2,
+    z,
+    materials.tower,
+  );
   addTowerFloor(helpers, materials, x, z, size / 2, true);
   addSquareParapet(helpers, materials, x, z, size);
 }
@@ -126,12 +135,19 @@ function addTowerFloor(helpers, materials, x, z, radius, isSquare = false) {
     helpers.createBlock(size, thickness, size, x, y, z, materials.platform);
     return;
   }
-  const floor = helpers.createCylinder(radius, thickness, x, z, materials.platform);
+  const floor = helpers.createCylinder(
+    radius,
+    thickness,
+    x,
+    z,
+    materials.platform,
+  );
   floor.position.y = y;
 }
 
 function addRoundParapet(helpers, materials, x, z, radius) {
-  const { towerParapetHeight: height, towerParapetThickness: thickness } = CASTLE;
+  const { towerParapetHeight: height, towerParapetThickness: thickness } =
+    CASTLE;
   const y = CASTLE.towerHeight + CASTLE.towerFloorThickness;
   const segments = 16;
   const ringR = radius - thickness / 2;
@@ -155,30 +171,90 @@ function addRoundParapet(helpers, materials, x, z, radius) {
 }
 
 function addSquareParapet(helpers, materials, x, z, size) {
-  const { towerParapetHeight: height, towerParapetThickness: thickness } = CASTLE;
+  const { towerParapetHeight: height, towerParapetThickness: thickness } =
+    CASTLE;
   const y = CASTLE.towerHeight + CASTLE.towerFloorThickness + height / 2;
   const half = size / 2;
   const innerLen = size - 2 * thickness;
 
-  helpers.createBlock(size, height, thickness, x, y, z + half - thickness / 2, materials.tower);
-  helpers.createBlock(size, height, thickness, x, y, z - half + thickness / 2, materials.tower);
-  helpers.createBlock(thickness, height, innerLen, x + half - thickness / 2, y, z, materials.tower);
-  helpers.createBlock(thickness, height, innerLen, x - half + thickness / 2, y, z, materials.tower);
+  helpers.createBlock(
+    size,
+    height,
+    thickness,
+    x,
+    y,
+    z + half - thickness / 2,
+    materials.tower,
+  );
+  helpers.createBlock(
+    size,
+    height,
+    thickness,
+    x,
+    y,
+    z - half + thickness / 2,
+    materials.tower,
+  );
+  helpers.createBlock(
+    thickness,
+    height,
+    innerLen,
+    x + half - thickness / 2,
+    y,
+    z,
+    materials.tower,
+  );
+  helpers.createBlock(
+    thickness,
+    height,
+    innerLen,
+    x - half + thickness / 2,
+    y,
+    z,
+    materials.tower,
+  );
 }
 
-function createMainGate(helpers, materials) {
+function createMainGate(helpers, materials, doorSystem) {
   const z = CASTLE.depth / 2 - CASTLE.wallThickness / 2;
-  const gate = helpers.createBlock(
-    CASTLE.gateWidth,
-    CASTLE.gateHeight,
-    CASTLE.gateThickness,
-    0,
-    CASTLE.gateHeight / 2,
+  const doorway = helpers.createFrenchDoors({
+    x: 0,
     z,
-    materials.door,
+    width: CASTLE.gateWidth,
+    height: CASTLE.gateHeight,
+    thickness: CASTLE.gateThickness,
+    facing: 'south',
+    material: materials.door,
+  });
+  doorSystem.registerDoor({
+    triggerPoint: doorway.triggerPoint,
+    triggerDistance: DOOR.gateTriggerDistance,
+    leaves: doorway.leaves,
+  });
+  return doorway;
+}
+
+function createCauseway(helpers, materials) {
+  const height = CASTLE.causewayHeight;
+  const length = CASTLE.causewayLength;
+  const width = CASTLE.gateWidth;
+  const wallOuterZ = CASTLE.depth / 2;
+  const walkY = height / 2;
+  const walkZ = wallOuterZ + length / 2;
+
+  helpers.createBlock(
+    width,
+    height,
+    length,
+    0,
+    walkY,
+    walkZ,
+    materials.platform,
   );
-  gate.userData.isDoor = true;
-  return gate;
+
+  const padRadius = CASTLE.causewayPadRadius;
+  const padZ = wallOuterZ + length + padRadius - 2;
+  helpers.createCylinder(padRadius, height, 0, padZ, materials.platform);
 }
 
 function createWallTopAccess(helpers, materials) {
@@ -213,8 +289,24 @@ function addWallWalk(helpers, materials) {
   const sideWidth = (width - gateWidth) / 2;
   const mat = materials.platform;
 
-  helpers.createBlock(sideWidth, capT, t, -gateWidth / 2 - sideWidth / 2, y, frontZ, mat);
-  helpers.createBlock(sideWidth, capT, t, gateWidth / 2 + sideWidth / 2, y, frontZ, mat);
+  helpers.createBlock(
+    sideWidth,
+    capT,
+    t,
+    -gateWidth / 2 - sideWidth / 2,
+    y,
+    frontZ,
+    mat,
+  );
+  helpers.createBlock(
+    sideWidth,
+    capT,
+    t,
+    gateWidth / 2 + sideWidth / 2,
+    y,
+    frontZ,
+    mat,
+  );
   helpers.createBlock(width, capT, t, 0, y, backZ, mat);
   helpers.createBlock(t, capT, sideLength, leftX, y, 0, mat);
   helpers.createBlock(t, capT, sideLength, rightX, y, 0, mat);

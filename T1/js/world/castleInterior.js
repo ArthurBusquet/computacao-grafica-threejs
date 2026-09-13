@@ -9,10 +9,11 @@ import { CASTLE, STAIR } from '../config.js';
  * @param {THREE.Object3D} _parent
  * @param {ReturnType<import('./castleHelpers.js').createHelpers>} helpers
  * @param {Record<string, THREE.Material>} materials
+ * @param {import('../systems/doorSystem.js').DoorSystem} doorSystem
  */
-export function buildCastleInterior(_parent, helpers, materials) {
+export function buildCastleInterior(_parent, helpers, materials, doorSystem) {
    createCourtyard(helpers, materials);
-   createBuilding(helpers, materials, {
+   createBuilding(helpers, materials, doorSystem, {
       x: -3,
       z: -14,
       width: 10,
@@ -24,7 +25,7 @@ export function buildCastleInterior(_parent, helpers, materials) {
       doorWidth: 1.8,
       doorHeight: 2.4,
    });
-   createBuilding(helpers, materials, {
+   createBuilding(helpers, materials, doorSystem, {
       x: 11,
       z: 4,
       width: 8,
@@ -42,7 +43,7 @@ function createCourtyard(helpers, materials) {
    helpers.createPlane(CASTLE.width, CASTLE.depth, 0, 0.02, 0, materials.courtyard);
 }
 
-function createBuilding(helpers, materials, spec) {
+function createBuilding(helpers, materials, doorSystem, spec) {
    const {
       x,
       z,
@@ -68,7 +69,7 @@ function createBuilding(helpers, materials, spec) {
       doorWidth,
       doorHeight,
    });
-   addDoor(helpers, materials.door, {
+   addFrenchDoor(helpers, materials.door, doorSystem, {
       x,
       z,
       width,
@@ -145,11 +146,9 @@ function stairPlacement({ x, z, width, depth, wallThickness, stairWall, stairLen
    };
 }
 
-function addDoor(helpers, material, { x, z, width, depth, thickness, doorWall, doorWidth, doorHeight }) {
+function addFrenchDoor(helpers, material, doorSystem, { x, z, width, depth, thickness, doorWall, doorWidth, doorHeight }) {
    const hw = width / 2;
    const hd = depth / 2;
-   const doorT = 0.12;
-   const y = doorHeight / 2;
    let dx = x;
    let dz = z;
 
@@ -158,9 +157,18 @@ function addDoor(helpers, material, { x, z, width, depth, thickness, doorWall, d
    else if (doorWall === 'east') dx = x + hw - thickness / 2;
    else dx = x - hw + thickness / 2;
 
-   const alongX = doorWall === 'south' || doorWall === 'north';
-   if (alongX) helpers.createBlock(doorWidth, doorHeight, doorT, dx, y, dz, material);
-   else helpers.createBlock(doorT, doorHeight, doorWidth, dx, y, dz, material);
+   const doorway = helpers.createFrenchDoors({
+      x: dx,
+      z: dz,
+      width: doorWidth,
+      height: doorHeight,
+      facing: doorWall,
+      material,
+   });
+   doorSystem.registerDoor({
+      triggerPoint: doorway.triggerPoint,
+      leaves: doorway.leaves,
+   });
 }
 
 function addRoofSlab(helpers, material, { x, z, width, depth, wallHeight, hole }) {

@@ -110,6 +110,9 @@ export const CASTLE = {
   gateThickness: 0.4,
   wallWalkThickness: 0.12,
   buildingSlabThickness: 0.25,
+  causewayLength: 12,
+  causewayHeight: 0.3,
+  causewayPadRadius: 4,
 };
 
 /**
@@ -120,4 +123,13 @@ export const STAIR = {
   rise: 0.25,
   run: 0.45,
   width: 1.8,
+};
+
+/** Proximity trigger and swing of the French doors. */
+export const DOOR = {
+  triggerDistance: 4,
+  gateTriggerDistance: 6,
+  openSpeed: 6,
+  leafThickness: 0.14,
+  openAngle: Math.PI / 2,
 };

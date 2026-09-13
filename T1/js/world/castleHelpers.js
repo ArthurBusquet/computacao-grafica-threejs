@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { STAIR } from '../config.js';
+import { STAIR, DOOR } from '../config.js';
 
 /**
  * Reusable primitive helpers for the castle blockout. All geometry is
@@ -115,5 +115,62 @@ export function createHelpers(parent) {
       });
    }
 
-   return { createBlock, createCylinder, createCone, createPlane, createSimpleStairs, createStairsToHeight };
+   /**
+    * A pair of rectangular French-door leaves that swing inward around
+    * their side hinges. Local +Z of the group is the outside (approach)
+    * direction; the leaves swing into the interior of the castle/building.
+    *
+    * @param {{x: number, z: number, width: number, height: number, thickness?: number, facing: 'south'|'north'|'east'|'west', material: THREE.Material}} spec
+    */
+   function createFrenchDoors({ x, z, width, height, thickness = DOOR.leafThickness, facing, material }) {
+      const yaw = {
+         south: 0,
+         west: -Math.PI / 2,
+         north: Math.PI,
+         east: Math.PI / 2,
+      }[facing];
+
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.rotation.y = yaw;
+      parent.add(group);
+
+      const leafWidth = width / 2 - 0.015;
+      const openAngle = DOOR.openAngle;
+
+      const leftHinge = new THREE.Group();
+      leftHinge.position.set(-width / 2, 0, 0);
+      group.add(leftHinge);
+      const leftLeaf = new THREE.Mesh(new THREE.BoxGeometry(leafWidth, height, thickness), material);
+      leftLeaf.position.set(leafWidth / 2, height / 2, 0);
+      leftLeaf.userData.isDoor = true;
+      leftHinge.add(leftLeaf);
+
+      const rightHinge = new THREE.Group();
+      rightHinge.position.set(width / 2, 0, 0);
+      group.add(rightHinge);
+      const rightLeaf = new THREE.Mesh(new THREE.BoxGeometry(leafWidth, height, thickness), material);
+      rightLeaf.position.set(-leafWidth / 2, height / 2, 0);
+      rightLeaf.userData.isDoor = true;
+      rightHinge.add(rightLeaf);
+
+      return {
+         group,
+         triggerPoint: new THREE.Vector3(x, height / 2, z),
+         leaves: [
+            { hinge: leftHinge, openAngle: openAngle },
+            { hinge: rightHinge, openAngle: -openAngle },
+         ],
+      };
+   }
+
+   return {
+      createBlock,
+      createCylinder,
+      createCone,
+      createPlane,
+      createSimpleStairs,
+      createStairsToHeight,
+      createFrenchDoors,
+   };
 }

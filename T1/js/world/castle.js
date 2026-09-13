@@ -17,9 +17,9 @@ import { buildCastleInterior } from './castleInterior.js';
  *
  * @param {THREE.Scene} scene
  * @param {import('../systems/collisionSystem.js').CollisionSystem} _collisionSystem reserved for a later step
- * @param {import('../systems/doorSystem.js').DoorSystem} _doorSystem reserved for a later step
+ * @param {import('../systems/doorSystem.js').DoorSystem} doorSystem
  */
-export function buildCastle(scene, _collisionSystem, _doorSystem) {
+export function buildCastle(scene, _collisionSystem, doorSystem) {
    const castle = new THREE.Group();
    castle.name = 'Castle';
 
@@ -34,8 +34,8 @@ export function buildCastle(scene, _collisionSystem, _doorSystem) {
    };
 
    const helpers = createHelpers(castle);
-   buildCastleExterior(castle, helpers, materials);
-   buildCastleInterior(castle, helpers, materials);
+   buildCastleExterior(castle, helpers, materials, doorSystem);
+   buildCastleInterior(castle, helpers, materials, doorSystem);
 
    scene.add(castle);
    return castle;

@@ -107,11 +107,11 @@ function render() {
 
    inputManager.update();
 
+   doorSystem.update(cameraManager.camera.position, delta);
    collisionSystem.update();
 
    cameraManager.update(delta, inputManager);
    projectileManager.update(delta);
-   doorSystem.update(cameraManager.camera.position);
 
    renderer.render(scene, cameraManager.getActiveCamera());
 }
