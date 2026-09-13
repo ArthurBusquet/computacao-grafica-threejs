@@ -1,4 +1,4 @@
-import { CASTLE } from '../config.js';
+import { CASTLE, STAIR } from '../config.js';
 
 /**
  * Rectangular curtain walls, six outward-projecting towers, main gate and
@@ -180,38 +180,40 @@ function createMainGate(helpers, materials) {
 }
 
 function createWallTopAccess(helpers, materials) {
-  const innerX = -CASTLE.width / 2 + CASTLE.wallThickness + 1.1;
-  const startZ = 6;
+  addWallWalk(helpers, materials);
 
-  helpers.createSimpleStairs({
-    x: innerX,
+  const wallInnerX = -CASTLE.width / 2 + CASTLE.wallThickness;
+  const stairX = wallInnerX + STAIR.width / 2 - 0.4;
+  const startZ = CASTLE.depth / 2 - CASTLE.wallThickness - 1.5;
+  const targetHeight = CASTLE.wallHeight + CASTLE.wallWalkThickness;
+
+  helpers.createStairsToHeight({
+    x: stairX,
     z: startZ,
-    stepWidth: 2.2,
-    stepRise: 1,
-    stepRun: 1.4,
-    steps: 8,
+    targetHeight,
     material: materials.platform,
     axis: 'z',
     sign: -1,
   });
+}
 
-  const landingZ = startZ - 8 * 1.4 - 1;
-  helpers.createBlock(
-    2.4,
-    0.3,
-    3.2,
-    innerX,
-    CASTLE.wallHeight + 0.15,
-    landingZ,
-    materials.platform,
-  );
-  helpers.createBlock(
-    2.0,
-    0.3,
-    CASTLE.depth - 6,
-    innerX,
-    CASTLE.wallHeight + 0.15,
-    0,
-    materials.platform,
-  );
+function addWallWalk(helpers, materials) {
+  const capT = CASTLE.wallWalkThickness;
+  const y = CASTLE.wallHeight + capT / 2;
+  const { width, depth, wallThickness: t, gateWidth } = CASTLE;
+  const halfW = width / 2;
+  const halfD = depth / 2;
+  const frontZ = halfD - t / 2;
+  const backZ = -halfD + t / 2;
+  const leftX = -halfW + t / 2;
+  const rightX = halfW - t / 2;
+  const sideLength = depth - 2 * t;
+  const sideWidth = (width - gateWidth) / 2;
+  const mat = materials.platform;
+
+  helpers.createBlock(sideWidth, capT, t, -gateWidth / 2 - sideWidth / 2, y, frontZ, mat);
+  helpers.createBlock(sideWidth, capT, t, gateWidth / 2 + sideWidth / 2, y, frontZ, mat);
+  helpers.createBlock(width, capT, t, 0, y, backZ, mat);
+  helpers.createBlock(t, capT, sideLength, leftX, y, 0, mat);
+  helpers.createBlock(t, capT, sideLength, rightX, y, 0, mat);
 }

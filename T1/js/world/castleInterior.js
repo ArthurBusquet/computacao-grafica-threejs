@@ -1,40 +1,40 @@
-import { CASTLE } from '../config.js';
+import { CASTLE, STAIR } from '../config.js';
 
 /**
- * Courtyard floor plus two distinct interior buildings, each with an upper
- * level and a stacked-box placeholder for a future staircase.
+ * Courtyard floor plus two interior buildings. Each has a door, an internal
+ * staircase with the shared step proportion, and a walkable roof slab
+ * (no pitched roof). The stairwell is a hole in the slab so the player
+ * can emerge onto the laje.
  *
- * @param {THREE.Object3D} parent
+ * @param {THREE.Object3D} _parent
  * @param {ReturnType<import('./castleHelpers.js').createHelpers>} helpers
  * @param {Record<string, THREE.Material>} materials
  */
 export function buildCastleInterior(_parent, helpers, materials) {
    createCourtyard(helpers, materials);
    createBuilding(helpers, materials, {
-      x: 0,
-      z: -7,
+      x: -3,
+      z: -14,
       width: 10,
-      depth: 8,
-      wallHeight: 7,
+      depth: 12,
+      wallHeight: 5,
       wallThickness: 0.45,
       doorWall: 'south',
-      doorWidth: 2,
-      doorHeight: 2.6,
-      upperFloorY: 3.6,
-      roof: 'gable',
-   });
-   createBuilding(helpers, materials, {
-      x: 10,
-      z: 2,
-      width: 8,
-      depth: 8,
-      wallHeight: 6,
-      wallThickness: 0.45,
-      doorWall: 'west',
+      stairWall: 'west',
       doorWidth: 1.8,
       doorHeight: 2.4,
-      upperFloorY: 3.2,
-      roof: 'cone',
+   });
+   createBuilding(helpers, materials, {
+      x: 11,
+      z: 4,
+      width: 8,
+      depth: 12,
+      wallHeight: 5,
+      wallThickness: 0.45,
+      doorWall: 'west',
+      stairWall: 'east',
+      doorWidth: 1.8,
+      doorHeight: 2.4,
    });
 }
 
@@ -51,10 +51,9 @@ function createBuilding(helpers, materials, spec) {
       wallHeight,
       wallThickness,
       doorWall,
+      stairWall,
       doorWidth,
       doorHeight,
-      upperFloorY,
-      roof,
    } = spec;
 
    helpers.createBlock(width, 0.2, depth, x, 0.1, z, materials.building);
@@ -69,53 +68,160 @@ function createBuilding(helpers, materials, spec) {
       doorWidth,
       doorHeight,
    });
-
-   const inset = wallThickness * 2;
-   const stairGap = 2.2;
-   helpers.createBlock(
-      width - inset,
-      0.28,
-      depth - inset - stairGap,
+   addDoor(helpers, materials.door, {
       x,
-      upperFloorY,
-      z - stairGap / 2,
-      materials.platform,
-   );
-
-   const stairX = x - width / 2 + wallThickness + 1.1;
-   const stairZ = z + depth / 2 - wallThickness - 0.7;
-   const stepRise = 0.6;
-   const steps = Math.round(upperFloorY / stepRise);
-   helpers.createSimpleStairs({
-      x: stairX,
-      z: stairZ,
-      stepWidth: 1.6,
-      stepRise,
-      stepRun: 0.7,
-      steps,
-      material: materials.platform,
-      axis: 'z',
-      sign: -1,
+      z,
+      width,
+      depth,
+      thickness: wallThickness,
+      doorWall,
+      doorWidth,
+      doorHeight,
    });
 
-   if (roof === 'gable') {
-      addGableRoof(helpers, materials.roof, { x, z, width, depth, wallHeight });
-   } else {
-      const coneHeight = 3.5;
-      helpers.createCone(
-         Math.max(width, depth) * 0.72,
-         coneHeight,
-         x,
-         wallHeight + coneHeight / 2,
-         z,
-         materials.roof,
-         16,
-      );
+   const slabT = CASTLE.buildingSlabThickness;
+   const targetHeight = wallHeight + slabT;
+   const steps = Math.max(1, Math.round(targetHeight / STAIR.rise));
+   const stairLength = steps * STAIR.run;
+   const stair = stairPlacement({ x, z, width, depth, wallThickness, stairWall, stairLength });
+
+   helpers.createStairsToHeight({
+      x: stair.x,
+      z: stair.z,
+      targetHeight,
+      material: materials.platform,
+      axis: stair.axis,
+      sign: stair.sign,
+   });
+
+   addRoofSlab(helpers, materials.platform, {
+      x,
+      z,
+      width,
+      depth,
+      wallHeight,
+      hole: stair.hole,
+   });
+}
+
+function stairPlacement({ x, z, width, depth, wallThickness, stairWall, stairLength }) {
+   const hw = width / 2;
+   const hd = depth / 2;
+   const inset = wallThickness + STAIR.width / 2;
+   const wellPad = 0.25;
+   const holeW = STAIR.width + wellPad * 2;
+   const holeD = stairLength + wellPad * 2;
+
+   if (stairWall === 'east') {
+      const sx = x + hw - inset;
+      const sz = z + hd - wallThickness;
+      return {
+         x: sx,
+         z: sz,
+         axis: 'z',
+         sign: -1,
+         hole: {
+            x: sx,
+            z: sz - stairLength / 2,
+            w: holeW,
+            d: holeD,
+         },
+      };
+   }
+
+   const sx = x - hw + inset;
+   const sz = z + hd - wallThickness;
+   return {
+      x: sx,
+      z: sz,
+      axis: 'z',
+      sign: -1,
+      hole: {
+         x: sx,
+         z: sz - stairLength / 2,
+         w: holeW,
+         d: holeD,
+      },
+   };
+}
+
+function addDoor(helpers, material, { x, z, width, depth, thickness, doorWall, doorWidth, doorHeight }) {
+   const hw = width / 2;
+   const hd = depth / 2;
+   const doorT = 0.12;
+   const y = doorHeight / 2;
+   let dx = x;
+   let dz = z;
+
+   if (doorWall === 'south') dz = z + hd - thickness / 2;
+   else if (doorWall === 'north') dz = z - hd + thickness / 2;
+   else if (doorWall === 'east') dx = x + hw - thickness / 2;
+   else dx = x - hw + thickness / 2;
+
+   const alongX = doorWall === 'south' || doorWall === 'north';
+   if (alongX) helpers.createBlock(doorWidth, doorHeight, doorT, dx, y, dz, material);
+   else helpers.createBlock(doorT, doorHeight, doorWidth, dx, y, dz, material);
+}
+
+function addRoofSlab(helpers, material, { x, z, width, depth, wallHeight, hole }) {
+   const thickness = CASTLE.buildingSlabThickness;
+   const y = wallHeight + thickness / 2;
+   const parts = subtractRect(
+      { x, z, w: width, d: depth },
+      hole,
+   );
+   for (const part of parts) {
+      helpers.createBlock(part.w, thickness, part.d, part.x, y, part.z, material);
    }
 }
 
+function subtractRect(outer, hole) {
+   const oMinX = outer.x - outer.w / 2;
+   const oMaxX = outer.x + outer.w / 2;
+   const oMinZ = outer.z - outer.d / 2;
+   const oMaxZ = outer.z + outer.d / 2;
+   const hMinX = Math.max(oMinX, hole.x - hole.w / 2);
+   const hMaxX = Math.min(oMaxX, hole.x + hole.w / 2);
+   const hMinZ = Math.max(oMinZ, hole.z - hole.d / 2);
+   const hMaxZ = Math.min(oMaxZ, hole.z + hole.d / 2);
+
+   const parts = [];
+   if (hMinX > oMinX + 0.05) {
+      parts.push({
+         x: (oMinX + hMinX) / 2,
+         z: (oMinZ + oMaxZ) / 2,
+         w: hMinX - oMinX,
+         d: outer.d,
+      });
+   }
+   if (oMaxX > hMaxX + 0.05) {
+      parts.push({
+         x: (hMaxX + oMaxX) / 2,
+         z: (oMinZ + oMaxZ) / 2,
+         w: oMaxX - hMaxX,
+         d: outer.d,
+      });
+   }
+   if (hMinZ > oMinZ + 0.05) {
+      parts.push({
+         x: (hMinX + hMaxX) / 2,
+         z: (oMinZ + hMinZ) / 2,
+         w: hMaxX - hMinX,
+         d: hMinZ - oMinZ,
+      });
+   }
+   if (oMaxZ > hMaxZ + 0.05) {
+      parts.push({
+         x: (hMinX + hMaxX) / 2,
+         z: (hMaxZ + oMaxZ) / 2,
+         w: hMaxX - hMinX,
+         d: oMaxZ - hMaxZ,
+      });
+   }
+   return parts;
+}
+
 function addWallsWithDoor(helpers, material, { x, z, width, depth, height, thickness, doorWall, doorWidth, doorHeight }) {
-   const y = height / 2;
    const hw = width / 2;
    const hd = depth / 2;
    const t = thickness;
@@ -189,18 +295,4 @@ function addDoorOrSolidWall(helpers, material, spec) {
       helpers.createBlock(thickness, height, side, centerX, y, centerZ + doorWidth / 2 + side / 2, material);
       helpers.createBlock(thickness, lintelH, doorWidth, centerX, lintelY, centerZ, material);
    }
-}
-
-function addGableRoof(helpers, material, { x, z, width, depth, wallHeight }) {
-   const pitch = Math.PI / 5;
-   const half = depth / 2;
-   const slabDepth = half / Math.cos(pitch) + 0.2;
-   const ridgeY = wallHeight + Math.tan(pitch) * half;
-   const midY = (wallHeight + ridgeY) / 2;
-
-   const south = helpers.createBlock(width + 0.5, 0.35, slabDepth, x, midY, z + half / 2, material);
-   south.rotation.x = pitch;
-
-   const north = helpers.createBlock(width + 0.5, 0.35, slabDepth, x, midY, z - half / 2, material);
-   north.rotation.x = -pitch;
 }

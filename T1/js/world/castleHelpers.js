@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STAIR } from '../config.js';
 
 /**
  * Reusable primitive helpers for the castle blockout. All geometry is
@@ -85,5 +86,34 @@ export function createHelpers(parent) {
       return meshes;
    }
 
-   return { createBlock, createCylinder, createCone, createPlane, createSimpleStairs };
+   /**
+    * Straight stair using the shared STAIR rise/run, ending at `targetHeight`.
+    * `x`/`z` is the start of the first tread, along `axis` in the `sign` direction.
+    */
+   function createStairsToHeight({
+      x,
+      y = 0,
+      z,
+      targetHeight,
+      material,
+      axis = 'z',
+      sign = 1,
+      width = STAIR.width,
+   }) {
+      const steps = Math.max(1, Math.round(targetHeight / STAIR.rise));
+      return createSimpleStairs({
+         x,
+         y,
+         z,
+         stepWidth: width,
+         stepRise: STAIR.rise,
+         stepRun: STAIR.run,
+         steps,
+         material,
+         axis,
+         sign,
+      });
+   }
+
+   return { createBlock, createCylinder, createCone, createPlane, createSimpleStairs, createStairsToHeight };
 }

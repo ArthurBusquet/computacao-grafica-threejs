@@ -104,4 +104,16 @@ export const CASTLE = {
   gateWidth: 4,
   gateHeight: 5,
   gateThickness: 0.4,
+  wallWalkThickness: 0.12,
+  buildingSlabThickness: 0.25,
+};
+
+/**
+ * Shared stair proportion for every flight in the castle.
+ * Rise 0.25 m / run 0.45 m ≈ 29°, walkable in first person.
+ */
+export const STAIR = {
+  rise: 0.25,
+  run: 0.45,
+  width: 1.8,
 };
