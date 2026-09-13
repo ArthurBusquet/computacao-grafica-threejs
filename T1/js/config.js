@@ -49,6 +49,10 @@ export const PLAYER = {
   height: 1.7,
   radius: 0.35,
   walkSpeed: 6,
+  stepHeight: 1.05,
+  climbSpeed: 9,
+  fallSpeed: 12,
+  supportRadius: 0.2,
 };
 
 /** Weapon and projectile tuning for the shooting system. */

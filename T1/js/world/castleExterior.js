@@ -168,7 +168,7 @@ function addSquareParapet(helpers, materials, x, z, size) {
 
 function createMainGate(helpers, materials) {
   const z = CASTLE.depth / 2 - CASTLE.wallThickness / 2;
-  helpers.createBlock(
+  const gate = helpers.createBlock(
     CASTLE.gateWidth,
     CASTLE.gateHeight,
     CASTLE.gateThickness,
@@ -177,6 +177,8 @@ function createMainGate(helpers, materials) {
     z,
     materials.door,
   );
+  gate.userData.isDoor = true;
+  return gate;
 }
 
 function createWallTopAccess(helpers, materials) {

@@ -23,9 +23,14 @@ export class CameraManager {
    /**
     * @param {HTMLElement} domElement element PointerLockControls/OrbitControls should listen on (the renderer's canvas)
     * @param {THREE.Vector3} [initialPosition] starting position of the first-person camera
+    * @param {import('./collisionSystem.js').CollisionSystem} [collisionSystem] resolves movement against the world; without it the player walks through everything
     */
-   constructor(domElement, initialPosition = CAMERA.initialPosition) {
+   constructor(domElement, initialPosition = CAMERA.initialPosition, collisionSystem = null) {
       this.domElement = domElement;
+      this.collisionSystem = collisionSystem;
+
+      this.previousPosition = new THREE.Vector3();
+      this.desiredMovement = new THREE.Vector3();
 
       this.camera = new THREE.PerspectiveCamera(
          CAMERA.fov,
@@ -181,9 +186,21 @@ export class CameraManager {
 
       const moveDistance = PLAYER.walkSpeed * delta;
 
+      this.previousPosition.copy(this.camera.position);
+
       if (inputManager.isMovingForward()) this.firstPersonControls.moveForward(moveDistance);
       if (inputManager.isMovingBackward()) this.firstPersonControls.moveForward(-moveDistance);
       if (inputManager.isMovingRight()) this.firstPersonControls.moveRight(moveDistance);
       if (inputManager.isMovingLeft()) this.firstPersonControls.moveRight(-moveDistance);
+
+      if (this.collisionSystem) {
+         this.desiredMovement.subVectors(this.camera.position, this.previousPosition);
+         this.camera.position.copy(this.previousPosition);
+         this.camera.position.add(
+            this.collisionSystem.resolvePlayerMovement(this.camera, this.desiredMovement),
+         );
+
+         this.collisionSystem.resolveFalling(this.camera, delta);
+      }
    }
 }
