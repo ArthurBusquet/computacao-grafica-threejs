@@ -83,6 +83,11 @@ export class CameraManager {
       return this.camera;
    }
 
+   /** True while the pointer is currently locked (first-person controls active). */
+   get isLocked() {
+      return this.firstPersonControls.isLocked;
+   }
+
    /** True while the player is actively playing in first-person (pointer locked, not orbiting). */
    isFirstPersonActive() {
       return !this.isOrbitMode && this.firstPersonControls.isLocked;
@@ -92,17 +97,6 @@ export class CameraManager {
    lock() {
       if (this.isOrbitMode) return;
       this.firstPersonControls.lock();
-   }
-
-   /**
-    * Registers callbacks for pointer lock engage/release, so main.js can
-    * show/hide the instructions overlay without knowing about
-    * PointerLockControls directly.
-    * @param {{onLock: Function, onUnlock: Function}} handlers
-    */
-   onLockChange({ onLock, onUnlock }) {
-      this.firstPersonControls.addEventListener('lock', onLock);
-      this.firstPersonControls.addEventListener('unlock', onUnlock);
    }
 
    /**

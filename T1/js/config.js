@@ -36,7 +36,7 @@ export const CAMERA = {
   fov: 60,
   near: 0.1,
   far: 1000,
-  initialPosition: new THREE.Vector3(0, 1.7, 12),
+  initialPosition: new THREE.Vector3(0, 2, 38),
   orbitTarget: new THREE.Vector3(0, 5, 0),
   orbitPosition: new THREE.Vector3(35, 28, 45),
   orbitMinDistance: 10,

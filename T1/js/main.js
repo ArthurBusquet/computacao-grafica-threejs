@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { onWindowResize } from '../../libs/util/util.js';
+import { onWindowResize, InfoBox } from '../../libs/util/util.js';
 import { createScene } from './core/sceneSetup.js';
 import { CameraManager } from './systems/cameraManager.js';
 import { InputManager } from './systems/inputManager.js';
@@ -40,35 +40,28 @@ collisionSystem.registerGroup(castle);
 weaponSystem.createGunMesh();
 
 // ---------------------------------------------------------------------------
-// Pointer lock UX: click the instructions overlay to enter first-person
-// mode, matching the #blocker/#instructions pattern used in
-// examples/exampleFirstPerson.js.
+// Command instructions: a small persistent GUI panel (InfoBox, from
+// libs/util/util.js) in the corner, the same pattern used across
+// examples/basicScene.js and examples/keyboardExample.js, instead of a
+// full-screen CSS overlay.
 // ---------------------------------------------------------------------------
-const blocker = document.getElementById('blocker');
-const instructions = document.getElementById('instructions');
+const instructions = new InfoBox();
+instructions.addParagraph();
+instructions.add('Mover: WASD ou setas direcionais');
+instructions.add('Olhar: Mouse');
+instructions.add('Atirar: botao esquerdo ou direito do mouse');
+instructions.add('Camera orbital: tecla C');
+instructions.add('Pressione qualquer tecla ou clique para comecar');
+instructions.show();
 
-instructions.addEventListener('click', () => cameraManager.lock());
-
-// Any key also starts/resumes first-person play, not just clicking the
-// overlay. Guarded on the overlay actually being shown so it doesn't keep
-// re-requesting pointer lock on every keystroke during normal gameplay.
+// ---------------------------------------------------------------------------
+// Pointer lock UX: any key, or a click on the game itself, requests the
+// pointer lock and starts/resumes first-person play. Guarded on not being
+// locked already so it doesn't keep re-requesting it every keystroke
+// during normal gameplay; lock() itself already guards against orbit mode.
+// ---------------------------------------------------------------------------
 window.addEventListener('keydown', () => {
-   if (blocker.style.display !== 'none') cameraManager.lock();
-});
-
-cameraManager.onLockChange({
-   onLock: () => {
-      instructions.style.display = 'none';
-      blocker.style.display = 'none';
-   },
-   onUnlock: () => {
-      // Leaving pointer lock also happens when the player toggles into
-      // orbit mode (see CameraManager); the overlay should only reappear
-      // when the player actually left first-person play (e.g. pressed Esc).
-      if (cameraManager.isOrbitMode) return;
-      blocker.style.display = 'block';
-      instructions.style.display = '';
-   },
+   if (!cameraManager.isLocked) cameraManager.lock();
 });
 
 // The gun (crosshair is hidden purely via CSS, see css/T1.css) only makes
@@ -79,9 +72,17 @@ cameraManager.onOrbitModeChange((isOrbitMode) => weaponSystem.setVisible(!isOrbi
 // ---------------------------------------------------------------------------
 // Shooting input: every left/right mouse click fires one shot, but only
 // while actively playing in first-person (not while orbiting the scene or
-// before the pointer is locked).
+// before the pointer is locked). The very first click instead starts the
+// game, matching the keydown handler above - it does not also fire, since
+// isFirstPersonActive() only turns true once the async lock actually
+// engages, on a later event.
 // ---------------------------------------------------------------------------
 renderer.domElement.addEventListener('mousedown', (event) => {
+   if (!cameraManager.isLocked) {
+      cameraManager.lock();
+      return;
+   }
+
    const isFireButton = event.button === MOUSE_BUTTONS.left || event.button === MOUSE_BUTTONS.right;
    if (isFireButton && cameraManager.isFirstPersonActive()) weaponSystem.fire();
 });
