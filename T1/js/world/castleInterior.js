@@ -69,7 +69,7 @@ function createBuilding(helpers, materials, doorSystem, spec) {
       doorWidth,
       doorHeight,
    });
-   addFrenchDoor(helpers, materials.door, doorSystem, {
+   addDoor(helpers, materials.door, doorSystem, {
       x,
       z,
       width,
@@ -146,7 +146,7 @@ function stairPlacement({ x, z, width, depth, wallThickness, stairWall, stairLen
    };
 }
 
-function addFrenchDoor(helpers, material, doorSystem, { x, z, width, depth, thickness, doorWall, doorWidth, doorHeight }) {
+function addDoor(helpers, material, doorSystem, { x, z, width, depth, thickness, doorWall, doorWidth, doorHeight }) {
    const hw = width / 2;
    const hd = depth / 2;
    let dx = x;
@@ -157,7 +157,7 @@ function addFrenchDoor(helpers, material, doorSystem, { x, z, width, depth, thic
    else if (doorWall === 'east') dx = x + hw - thickness / 2;
    else dx = x - hw + thickness / 2;
 
-   const doorway = helpers.createFrenchDoors({
+   const doorway = helpers.createDoors({
       x: dx,
       z: dz,
       width: doorWidth,

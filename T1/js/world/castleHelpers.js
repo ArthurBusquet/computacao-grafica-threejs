@@ -122,7 +122,7 @@ export function createHelpers(parent) {
     *
     * @param {{x: number, z: number, width: number, height: number, thickness?: number, facing: 'south'|'north'|'east'|'west', material: THREE.Material}} spec
     */
-   function createFrenchDoors({ x, z, width, height, thickness = DOOR.leafThickness, facing, material }) {
+   function createDoors({ x, z, width, height, thickness = DOOR.leafThickness, facing, material }) {
       const yaw = {
          south: 0,
          west: -Math.PI / 2,
@@ -171,6 +171,6 @@ export function createHelpers(parent) {
       createPlane,
       createSimpleStairs,
       createStairsToHeight,
-      createFrenchDoors,
+      createDoors,
    };
 }

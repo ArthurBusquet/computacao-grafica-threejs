@@ -61,13 +61,13 @@ export const WEAPON = {
    projectileSpeed: 40,
    projectileRadius: 0.1,
    maxTravelDistance: 100,
-   gunLength: 0.6,
+   gunLength: 0.35,
    gunRadius: 0.08,
    // Offset, in the camera's local space, where the gun cylinder sits -
    // slightly right, below and in front of the eye, like a held weapon.
    gunOffset: new THREE.Vector3(0.35, -0.3, -0.6),
-   gunColor: 'rgb(40, 40, 40)',
-   projectileColor: 'rgb(255, 210, 60)',
+   gunColor: 'rgb(90, 85, 85)',
+   projectileColor: 'rgb(255, 60, 60)',
 };
 
 /** General world/scene setup values. */

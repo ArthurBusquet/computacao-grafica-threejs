@@ -217,7 +217,7 @@ function addSquareParapet(helpers, materials, x, z, size) {
 
 function createMainGate(helpers, materials, doorSystem) {
   const z = CASTLE.depth / 2 - CASTLE.wallThickness / 2;
-  const doorway = helpers.createFrenchDoors({
+  const doorway = helpers.createDoors({
     x: 0,
     z,
     width: CASTLE.gateWidth,

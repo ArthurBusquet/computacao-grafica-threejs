@@ -31,7 +31,7 @@ export class CameraManager {
 
       this.previousPosition = new THREE.Vector3();
       this.desiredMovement = new THREE.Vector3();
-
+      
       this.camera = new THREE.PerspectiveCamera(
          CAMERA.fov,
          window.innerWidth / window.innerHeight,
@@ -51,7 +51,7 @@ export class CameraManager {
       this.orbitControls.enablePan = true;
       this.orbitControls.minDistance = CAMERA.orbitMinDistance;
       this.orbitControls.maxDistance = CAMERA.orbitMaxDistance;
-      this.orbitControls.maxPolarAngle = Math.PI / 2 - 0.05;
+      this.orbitControls.maxPolarAngle = Math.PI / 2;
       this.orbitControls.target.copy(CAMERA.orbitTarget);
 
       // OrbitControls.update() runs in its constructor and would otherwise
