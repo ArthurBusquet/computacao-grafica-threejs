@@ -57,17 +57,17 @@ export const PLAYER = {
 
 /** Weapon and projectile tuning for the shooting system. */
 export const WEAPON = {
-   fireCooldown: 0.3,
-   projectileSpeed: 40,
-   projectileRadius: 0.1,
-   maxTravelDistance: 100,
-   gunLength: 0.35,
-   gunRadius: 0.08,
-   // Offset, in the camera's local space, where the gun cylinder sits -
-   // slightly right, below and in front of the eye, like a held weapon.
-   gunOffset: new THREE.Vector3(0.35, -0.3, -0.6),
-   gunColor: 'rgb(90, 85, 85)',
-   projectileColor: 'rgb(255, 60, 60)',
+  fireCooldown: 0.3,
+  projectileSpeed: 40,
+  projectileRadius: 0.1,
+  maxTravelDistance: 100,
+  gunLength: 0.35,
+  gunRadius: 0.08,
+  // Offset, in the camera's local space, where the gun cylinder sits -
+  // slightly right, below and in front of the eye, like a held weapon.
+  gunOffset: new THREE.Vector3(0.35, -0.3, -0.6),
+  gunColor: 'rgb(90, 85, 85)',
+  projectileColor: 'rgb(255, 60, 60)',
 };
 
 /** General world/scene setup values. */
@@ -96,7 +96,7 @@ export const CASTLE = {
   width: 40,
   depth: 50,
   wallHeight: 8,
-  wallThickness: 2,
+  wallThickness: 1.5,
   towerDiameter: 6,
   towerHeight: 10,
   towerFloorThickness: 0.2,
@@ -113,6 +113,19 @@ export const CASTLE = {
   causewayLength: 12,
   causewayHeight: 0.3,
   causewayPadRadius: 4,
+  // Outer edge of each side-curtain half (X = in/out, Z = how far along the depth).
+  frontLeftX: -22,
+  frontRightX: 20,
+  frontLeftZ: 25,
+  frontRightZ: 25,
+  // Z of the left-side jog that steps out from the front tower's inner alignment.
+  leftFrontJogZ: 18,
+  rearLeftX: -20,
+  rearRightX: 20,
+  rearZ: -25,
+  rearTowerWidth: 8,
+  rearTowerDepth: 6,
+  towerOverlapRear: 1.2,
 };
 
 /**

@@ -16,36 +16,75 @@ export function buildCastleExterior(_parent, helpers, materials, doorSystem) {
   createWallTopAccess(helpers, materials);
 }
 
-function createWalls(helpers, materials) {
-  const { width, depth, wallHeight, wallThickness, gateWidth } = CASTLE;
-  const halfW = width / 2;
-  const halfD = depth / 2;
-  const wallY = wallHeight / 2;
-  const t = wallThickness;
+function getCurtainLayout() {
+  const t = CASTLE.wallThickness;
+  const {
+    frontLeftX,
+    frontRightX,
+    frontLeftZ,
+    frontRightZ,
+    rearLeftX,
+    rearRightX,
+    rearZ,
+    gateWidth,
+  } = CASTLE;
 
-  const sideLength = depth - 2 * t;
-  const frontZ = halfD - t / 2;
-  const backZ = -halfD + t / 2;
-  const leftX = -halfW + t / 2;
-  const rightX = halfW - t / 2;
-  const sideWidth = (width - gateWidth) / 2;
+  return {
+    t,
+    wallY: CASTLE.wallHeight / 2,
+    frontLeftWallZ: frontLeftZ - t / 2,
+    frontRightWallZ: frontRightZ - t / 2,
+    backZ: rearZ + t / 2,
+    backWidth: rearRightX - rearLeftX,
+    backCenterX: (rearLeftX + rearRightX) / 2,
+    frontLeftX: frontLeftX + t / 2,
+    frontRightX: frontRightX - t / 2,
+    backLeftX: rearLeftX + t / 2,
+    backRightX: rearRightX - t / 2,
+    frontRightLength: frontRightZ - t,
+    frontRightCenterZ: (frontRightZ - t) / 2,
+    leftFrontJogZ: CASTLE.leftFrontJogZ,
+    outerFrontLeftLength: CASTLE.leftFrontJogZ,
+    outerFrontLeftCenterZ: CASTLE.leftFrontJogZ / 2,
+    stubLeftLength: frontLeftZ - t - CASTLE.leftFrontJogZ,
+    stubLeftCenterZ: (CASTLE.leftFrontJogZ + frontLeftZ - t) / 2,
+    backLeftLength: -rearZ - t,
+    backRightLength: -rearZ - t,
+    backCenterZ: (rearZ + t) / 2,
+    frontLeftSegW: -gateWidth / 2 - rearLeftX,
+    frontRightSegW: frontRightX - gateWidth / 2,
+    frontLeftSegX: (rearLeftX - gateWidth / 2) / 2,
+    frontRightSegX: (frontRightX + gateWidth / 2) / 2,
+    gateZ: (frontLeftZ + frontRightZ) / 2 - t / 2,
+    frontOuterZ: (frontLeftZ + frontRightZ) / 2,
+    leftJogW: Math.abs(frontLeftX - rearLeftX),
+    leftJogX: (frontLeftX + rearLeftX) / 2,
+    rightJogW: Math.abs(frontRightX - rearRightX),
+    rightJogX: (frontRightX + rearRightX) / 2,
+  };
+}
+
+function createWalls(helpers, materials) {
+  const { wallHeight, wallThickness: t, gateWidth } = CASTLE;
+  const layout = getCurtainLayout();
+  const wallY = layout.wallY;
 
   helpers.createBlock(
-    sideWidth,
+    layout.frontLeftSegW,
     wallHeight,
     t,
-    -gateWidth / 2 - sideWidth / 2,
+    layout.frontLeftSegX,
     wallY,
-    frontZ,
+    layout.frontLeftWallZ,
     materials.wall,
   );
   helpers.createBlock(
-    sideWidth,
+    layout.frontRightSegW,
     wallHeight,
     t,
-    gateWidth / 2 + sideWidth / 2,
+    layout.frontRightSegX,
     wallY,
-    frontZ,
+    layout.frontRightWallZ,
     materials.wall,
   );
 
@@ -56,53 +95,147 @@ function createWalls(helpers, materials) {
     t,
     0,
     CASTLE.gateHeight + lintelHeight / 2,
-    frontZ,
+    layout.gateZ,
     materials.wall,
   );
 
-  helpers.createBlock(width, wallHeight, t, 0, wallY, backZ, materials.wall);
+  helpers.createBlock(
+    layout.backWidth,
+    wallHeight,
+    t,
+    layout.backCenterX,
+    wallY,
+    layout.backZ,
+    materials.wall,
+  );
+
   helpers.createBlock(
     t,
     wallHeight,
-    sideLength,
-    leftX,
+    layout.outerFrontLeftLength,
+    layout.frontLeftX,
     wallY,
-    0,
+    layout.outerFrontLeftCenterZ,
     materials.wall,
   );
   helpers.createBlock(
     t,
     wallHeight,
-    sideLength,
-    rightX,
+    layout.stubLeftLength,
+    layout.backLeftX,
     wallY,
-    0,
+    layout.stubLeftCenterZ,
     materials.wall,
   );
+  helpers.createBlock(
+    t,
+    wallHeight,
+    layout.frontRightLength,
+    layout.frontRightX,
+    wallY,
+    layout.frontRightCenterZ,
+    materials.wall,
+  );
+  helpers.createBlock(
+    t,
+    wallHeight,
+    layout.backLeftLength,
+    layout.backLeftX,
+    wallY,
+    layout.backCenterZ,
+    materials.wall,
+  );
+  helpers.createBlock(
+    t,
+    wallHeight,
+    layout.backRightLength,
+    layout.backRightX,
+    wallY,
+    layout.backCenterZ,
+    materials.wall,
+  );
+
+  if (layout.leftJogW > 0.05) {
+    helpers.createBlock(
+      layout.leftJogW,
+      wallHeight,
+      t,
+      layout.leftJogX,
+      wallY,
+      0,
+      materials.wall,
+    );
+    helpers.createBlock(
+      layout.leftJogW,
+      wallHeight,
+      t,
+      layout.leftJogX,
+      wallY,
+      layout.leftFrontJogZ,
+      materials.wall,
+    );
+  }
+  if (layout.rightJogW > 0.05) {
+    helpers.createBlock(
+      layout.rightJogW,
+      wallHeight,
+      t,
+      layout.rightJogX,
+      wallY,
+      0,
+      materials.wall,
+    );
+  }
 }
 
 /**
- * Six towers sit outside the curtain walls: four round towers at the
- * corners and two parallelepiped towers at the midpoints of the sides.
- * Only a small overlap of each tower stays inside the walls.
+ * Towers sit outside the curtain walls: four round towers at the corners,
+ * two parallelepiped towers at the midpoints of the sides, and one
+ * rectangular tower at the middle of the rear wall.
  */
 function createTowers(helpers, materials) {
   const radius = CASTLE.towerDiameter / 2;
-  const halfW = CASTLE.width / 2;
-  const halfD = CASTLE.depth / 2;
   const cornerOut = radius - CASTLE.towerOverlapCorners;
   const sideOut = radius - CASTLE.towerOverlapSide;
-  const cornerX = halfW + cornerOut;
-  const cornerZ = halfD + cornerOut;
-  const sideX = halfW + sideOut;
+  const rearOut = CASTLE.rearTowerDepth / 2 - CASTLE.towerOverlapRear;
+  const {
+    frontLeftX,
+    frontRightX,
+    frontLeftZ,
+    frontRightZ,
+    rearLeftX,
+    rearRightX,
+    rearZ,
+  } = CASTLE;
 
-  createRoundTower(helpers, materials, -cornerX, cornerZ);
-  createRoundTower(helpers, materials, cornerX, cornerZ);
-  createRoundTower(helpers, materials, -cornerX, -cornerZ);
-  createRoundTower(helpers, materials, cornerX, -cornerZ);
+  createRoundTower(
+    helpers,
+    materials,
+    rearLeftX - cornerOut,
+    frontLeftZ + cornerOut,
+  );
+  createRoundTower(
+    helpers,
+    materials,
+    frontRightX + cornerOut,
+    frontRightZ + cornerOut,
+  );
+  createRoundTower(
+    helpers,
+    materials,
+    rearLeftX - cornerOut,
+    rearZ - cornerOut,
+  );
+  createRoundTower(
+    helpers,
+    materials,
+    rearRightX + cornerOut,
+    rearZ - cornerOut,
+  );
 
-  createSquareTower(helpers, materials, -sideX, 0);
-  createSquareTower(helpers, materials, sideX, 0);
+  createSquareTower(helpers, materials, rearLeftX - sideOut, 0);
+  createSquareTower(helpers, materials, rearRightX + sideOut, 0);
+  createRearTower(helpers, materials, 0, rearZ - rearOut);
 }
 
 function createRoundTower(helpers, materials, x, z) {
@@ -123,18 +256,29 @@ function createSquareTower(helpers, materials, x, z) {
     z,
     materials.tower,
   );
-  addTowerFloor(helpers, materials, x, z, size / 2, true);
-  addSquareParapet(helpers, materials, x, z, size);
+  addRectTowerFloor(helpers, materials, x, z, size, size);
+  addRectParapet(helpers, materials, x, z, size, size);
 }
 
-function addTowerFloor(helpers, materials, x, z, radius, isSquare = false) {
+function createRearTower(helpers, materials, x, z) {
+  const sizeX = CASTLE.rearTowerWidth;
+  const sizeZ = CASTLE.rearTowerDepth;
+  helpers.createBlock(
+    sizeX,
+    CASTLE.towerHeight,
+    sizeZ,
+    x,
+    CASTLE.towerHeight / 2,
+    z,
+    materials.tower,
+  );
+  addRectTowerFloor(helpers, materials, x, z, sizeX, sizeZ);
+  addRectParapet(helpers, materials, x, z, sizeX, sizeZ);
+}
+
+function addTowerFloor(helpers, materials, x, z, radius) {
   const thickness = CASTLE.towerFloorThickness;
   const y = CASTLE.towerHeight + thickness / 2;
-  if (isSquare) {
-    const size = radius * 2;
-    helpers.createBlock(size, thickness, size, x, y, z, materials.platform);
-    return;
-  }
   const floor = helpers.createCylinder(
     radius,
     thickness,
@@ -143,6 +287,19 @@ function addTowerFloor(helpers, materials, x, z, radius, isSquare = false) {
     materials.platform,
   );
   floor.position.y = y;
+}
+
+function addRectTowerFloor(helpers, materials, x, z, sizeX, sizeZ) {
+  const thickness = CASTLE.towerFloorThickness;
+  helpers.createBlock(
+    sizeX,
+    thickness,
+    sizeZ,
+    x,
+    CASTLE.towerHeight + thickness / 2,
+    z,
+    materials.platform,
+  );
 }
 
 function addRoundParapet(helpers, materials, x, z, radius) {
@@ -170,36 +327,37 @@ function addRoundParapet(helpers, materials, x, z, radius) {
   }
 }
 
-function addSquareParapet(helpers, materials, x, z, size) {
+function addRectParapet(helpers, materials, x, z, sizeX, sizeZ) {
   const { towerParapetHeight: height, towerParapetThickness: thickness } =
     CASTLE;
   const y = CASTLE.towerHeight + CASTLE.towerFloorThickness + height / 2;
-  const half = size / 2;
-  const innerLen = size - 2 * thickness;
+  const halfX = sizeX / 2;
+  const halfZ = sizeZ / 2;
+  const innerZ = sizeZ - 2 * thickness;
 
   helpers.createBlock(
-    size,
+    sizeX,
     height,
     thickness,
     x,
     y,
-    z + half - thickness / 2,
+    z + halfZ - thickness / 2,
     materials.tower,
   );
   helpers.createBlock(
-    size,
+    sizeX,
     height,
     thickness,
     x,
     y,
-    z - half + thickness / 2,
+    z - halfZ + thickness / 2,
     materials.tower,
   );
   helpers.createBlock(
     thickness,
     height,
-    innerLen,
-    x + half - thickness / 2,
+    innerZ,
+    x + halfX - thickness / 2,
     y,
     z,
     materials.tower,
@@ -207,8 +365,8 @@ function addSquareParapet(helpers, materials, x, z, size) {
   helpers.createBlock(
     thickness,
     height,
-    innerLen,
-    x - half + thickness / 2,
+    innerZ,
+    x - halfX + thickness / 2,
     y,
     z,
     materials.tower,
@@ -216,7 +374,7 @@ function addSquareParapet(helpers, materials, x, z, size) {
 }
 
 function createMainGate(helpers, materials, doorSystem) {
-  const z = CASTLE.depth / 2 - CASTLE.wallThickness / 2;
+  const z = getCurtainLayout().gateZ;
   const doorway = helpers.createDoors({
     x: 0,
     z,
@@ -238,7 +396,7 @@ function createCauseway(helpers, materials) {
   const height = CASTLE.causewayHeight;
   const length = CASTLE.causewayLength;
   const width = CASTLE.gateWidth;
-  const wallOuterZ = CASTLE.depth / 2;
+  const wallOuterZ = getCurtainLayout().frontOuterZ;
   const walkY = height / 2;
   const walkZ = wallOuterZ + length / 2;
 
@@ -260,9 +418,9 @@ function createCauseway(helpers, materials) {
 function createWallTopAccess(helpers, materials) {
   addWallWalk(helpers, materials);
 
-  const wallInnerX = -CASTLE.width / 2 + CASTLE.wallThickness;
-  const stairX = wallInnerX + STAIR.width / 2 - 0.4;
-  const startZ = CASTLE.depth / 2 - CASTLE.wallThickness - 1.5;
+  const stairX =
+    CASTLE.rearLeftX + CASTLE.wallThickness + STAIR.width / 2 - 0.4;
+  const startZ = CASTLE.rearZ + CASTLE.wallThickness + 1.5;
   const targetHeight = CASTLE.wallHeight + CASTLE.wallWalkThickness;
 
   helpers.createStairsToHeight({
@@ -271,43 +429,102 @@ function createWallTopAccess(helpers, materials) {
     targetHeight,
     material: materials.platform,
     axis: 'z',
-    sign: -1,
+    sign: 1,
   });
 }
 
 function addWallWalk(helpers, materials) {
   const capT = CASTLE.wallWalkThickness;
   const y = CASTLE.wallHeight + capT / 2;
-  const { width, depth, wallThickness: t, gateWidth } = CASTLE;
-  const halfW = width / 2;
-  const halfD = depth / 2;
-  const frontZ = halfD - t / 2;
-  const backZ = -halfD + t / 2;
-  const leftX = -halfW + t / 2;
-  const rightX = halfW - t / 2;
-  const sideLength = depth - 2 * t;
-  const sideWidth = (width - gateWidth) / 2;
+  const t = CASTLE.wallThickness;
+  const layout = getCurtainLayout();
   const mat = materials.platform;
 
   helpers.createBlock(
-    sideWidth,
+    layout.frontLeftSegW,
     capT,
     t,
-    -gateWidth / 2 - sideWidth / 2,
+    layout.frontLeftSegX,
     y,
-    frontZ,
+    layout.frontLeftWallZ,
     mat,
   );
   helpers.createBlock(
-    sideWidth,
+    layout.frontRightSegW,
     capT,
     t,
-    gateWidth / 2 + sideWidth / 2,
+    layout.frontRightSegX,
     y,
-    frontZ,
+    layout.frontRightWallZ,
     mat,
   );
-  helpers.createBlock(width, capT, t, 0, y, backZ, mat);
-  helpers.createBlock(t, capT, sideLength, leftX, y, 0, mat);
-  helpers.createBlock(t, capT, sideLength, rightX, y, 0, mat);
+  helpers.createBlock(
+    layout.backWidth,
+    capT,
+    t,
+    layout.backCenterX,
+    y,
+    layout.backZ,
+    mat,
+  );
+  helpers.createBlock(
+    t,
+    capT,
+    layout.outerFrontLeftLength,
+    layout.frontLeftX,
+    y,
+    layout.outerFrontLeftCenterZ,
+    mat,
+  );
+  helpers.createBlock(
+    t,
+    capT,
+    layout.stubLeftLength,
+    layout.backLeftX,
+    y,
+    layout.stubLeftCenterZ,
+    mat,
+  );
+  helpers.createBlock(
+    t,
+    capT,
+    layout.frontRightLength,
+    layout.frontRightX,
+    y,
+    layout.frontRightCenterZ,
+    mat,
+  );
+  helpers.createBlock(
+    t,
+    capT,
+    layout.backLeftLength,
+    layout.backLeftX,
+    y,
+    layout.backCenterZ,
+    mat,
+  );
+  helpers.createBlock(
+    t,
+    capT,
+    layout.backRightLength,
+    layout.backRightX,
+    y,
+    layout.backCenterZ,
+    mat,
+  );
+  if (layout.leftJogW > 0.05) {
+    helpers.createBlock(layout.leftJogW, capT, t, layout.leftJogX, y, 0, mat);
+    helpers.createBlock(
+      layout.leftJogW,
+      capT,
+      t,
+      layout.leftJogX,
+      y,
+      layout.leftFrontJogZ,
+      mat,
+    );
+  }
+  if (layout.rightJogW > 0.05) {
+    helpers.createBlock(layout.rightJogW, capT, t, layout.rightJogX, y, 0, mat);
+  }
 }

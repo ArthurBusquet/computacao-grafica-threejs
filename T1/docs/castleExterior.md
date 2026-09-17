@@ -1,8 +1,8 @@
 # `castleExterior.js` — explicação linha a linha
 
-Arquivo: [`T1/js/world/castleExterior.js`](../js/world/castleExterior.js)
+Arquivo: `[T1/js/world/castleExterior.js](../js/world/castleExterior.js)`
 
-Constrói o exterior do castelo, inspirado no Castelo de Bodiam: as muralhas retangulares, seis torres (quatro redondas nos cantos e duas quadradas nos meios das laterais), o portão principal animado, a calçada de acesso (*causeway*) e a escada de acesso ao adarve (o passeio no topo das muralhas).
+Constrói o exterior do castelo, inspirado no Castelo de Bodiam: as muralhas retangulares, seis torres (quatro redondas nos cantos e duas quadradas nos meios das laterais), o portão principal animado, a calçada de acesso (_causeway_) e a escada de acesso ao adarve (o passeio no topo das muralhas).
 
 ---
 
@@ -49,15 +49,39 @@ function createWalls(helpers, materials) {
 Prepara todas as medidas antes de criar qualquer bloco: `halfW`/`halfD` convertem largura/profundidade totais em meia-largura/meia-profundidade (para posicionar em relação ao centro do castelo, que é a origem). `wallY`: centro vertical de qualquer parede de altura `wallHeight`. `sideLength`: comprimento das muralhas laterais (leste/oeste) — a profundidade total menos duas vezes a espessura da parede (`2 * t`), porque essas muralhas ficam **entre** as muralhas frontal e traseira, não se estendendo por baixo delas (evita sobreposição dupla nos quatro cantos). `frontZ`/`backZ`: a posição (em Z) da face frontal e traseira, recuadas por `t / 2` para a parede ficar centrada exatamente na borda do retângulo do castelo. `leftX`/`rightX`: o mesmo, mas em X, para as muralhas leste/oeste. `sideWidth`: a largura de cada metade da muralha frontal, à esquerda e à direita do vão do portão — a largura total menos o vão do portão (`gateWidth`), dividida por dois.
 
 ```js
-  helpers.createBlock(sideWidth, wallHeight, t, -gateWidth / 2 - sideWidth / 2, wallY, frontZ, materials.wall);
-  helpers.createBlock(sideWidth, wallHeight, t, gateWidth / 2 + sideWidth / 2, wallY, frontZ, materials.wall);
+helpers.createBlock(
+  sideWidth,
+  wallHeight,
+  t,
+  -gateWidth / 2 - sideWidth / 2,
+  wallY,
+  frontZ,
+  materials.wall,
+);
+helpers.createBlock(
+  sideWidth,
+  wallHeight,
+  t,
+  gateWidth / 2 + sideWidth / 2,
+  wallY,
+  frontZ,
+  materials.wall,
+);
 ```
 
 As duas metades da muralha frontal, uma de cada lado do vão do portão. O centro de cada uma fica a `gateWidth / 2 + sideWidth / 2` do centro do castelo (a metade do vão mais a metade do próprio bloco) — a técnica "moldura ao redor de um vão" que já apareceu em `castleInterior.js` (`addDoorOrSolidWall`), só que aqui só há duas peças laterais (a "verga" acima do portão é criada em separado, logo abaixo).
 
 ```js
-  const lintelHeight = wallHeight - CASTLE.gateHeight;
-  helpers.createBlock(gateWidth, lintelHeight, t, 0, CASTLE.gateHeight + lintelHeight / 2, frontZ, materials.wall);
+const lintelHeight = wallHeight - CASTLE.gateHeight;
+helpers.createBlock(
+  gateWidth,
+  lintelHeight,
+  t,
+  0,
+  CASTLE.gateHeight + lintelHeight / 2,
+  frontZ,
+  materials.wall,
+);
 ```
 
 A "verga" acima do vão do portão: o que sobra da altura da muralha depois de descontar a altura do portão (`CASTLE.gateHeight`), centrada verticalmente acima dele (`gateHeight + lintelHeight / 2`).
@@ -117,7 +141,15 @@ function createRoundTower(helpers, materials, x, z) {
 
 function createSquareTower(helpers, materials, x, z) {
   const size = CASTLE.towerDiameter;
-  helpers.createBlock(size, CASTLE.towerHeight, size, x, CASTLE.towerHeight / 2, z, materials.tower);
+  helpers.createBlock(
+    size,
+    CASTLE.towerHeight,
+    size,
+    x,
+    CASTLE.towerHeight / 2,
+    z,
+    materials.tower,
+  );
   addTowerFloor(helpers, materials, x, z, size / 2, true);
   addSquareParapet(helpers, materials, x, z, size);
 }
@@ -136,7 +168,13 @@ function addTowerFloor(helpers, materials, x, z, radius, isSquare = false) {
     helpers.createBlock(size, thickness, size, x, y, z, materials.platform);
     return;
   }
-  const floor = helpers.createCylinder(radius, thickness, x, z, materials.platform);
+  const floor = helpers.createCylinder(
+    radius,
+    thickness,
+    x,
+    z,
+    materials.platform,
+  );
   floor.position.y = y;
 }
 ```
@@ -147,7 +185,8 @@ Cria uma "tampa" fina exatamente no topo da torre (`y = towerHeight + thickness 
 
 ```js
 function addRoundParapet(helpers, materials, x, z, radius) {
-  const { towerParapetHeight: height, towerParapetThickness: thickness } = CASTLE;
+  const { towerParapetHeight: height, towerParapetThickness: thickness } =
+    CASTLE;
   const y = CASTLE.towerHeight + CASTLE.towerFloorThickness;
   const segments = 16;
   const ringR = radius - thickness / 2;
@@ -157,7 +196,15 @@ function addRoundParapet(helpers, materials, x, z, radius) {
     const angle = (i / segments) * Math.PI * 2;
     const bx = x + Math.cos(angle) * ringR;
     const bz = z + Math.sin(angle) * ringR;
-    const segment = helpers.createBlock(thickness, height, chord, bx, y + height / 2, bz, materials.tower);
+    const segment = helpers.createBlock(
+      thickness,
+      height,
+      chord,
+      bx,
+      y + height / 2,
+      bz,
+      materials.tower,
+    );
     segment.rotation.y = -angle;
   }
 }
@@ -175,15 +222,48 @@ O parapeito circular (a "muretinha" ao redor da borda do topo de uma torre redon
 
 ```js
 function addSquareParapet(helpers, materials, x, z, size) {
-  const { towerParapetHeight: height, towerParapetThickness: thickness } = CASTLE;
+  const { towerParapetHeight: height, towerParapetThickness: thickness } =
+    CASTLE;
   const y = CASTLE.towerHeight + CASTLE.towerFloorThickness + height / 2;
   const half = size / 2;
   const innerLen = size - 2 * thickness;
 
-  helpers.createBlock(size, height, thickness, x, y, z + half - thickness / 2, materials.tower);
-  helpers.createBlock(size, height, thickness, x, y, z - half + thickness / 2, materials.tower);
-  helpers.createBlock(thickness, height, innerLen, x + half - thickness / 2, y, z, materials.tower);
-  helpers.createBlock(thickness, height, innerLen, x - half + thickness / 2, y, z, materials.tower);
+  helpers.createBlock(
+    size,
+    height,
+    thickness,
+    x,
+    y,
+    z + half - thickness / 2,
+    materials.tower,
+  );
+  helpers.createBlock(
+    size,
+    height,
+    thickness,
+    x,
+    y,
+    z - half + thickness / 2,
+    materials.tower,
+  );
+  helpers.createBlock(
+    thickness,
+    height,
+    innerLen,
+    x + half - thickness / 2,
+    y,
+    z,
+    materials.tower,
+  );
+  helpers.createBlock(
+    thickness,
+    height,
+    innerLen,
+    x - half + thickness / 2,
+    y,
+    z,
+    materials.tower,
+  );
 }
 ```
 
@@ -195,7 +275,8 @@ A versão quadrada do parapeito: em vez de 16 blocos em círculo, só quatro —
 function createMainGate(helpers, materials, doorSystem) {
   const z = CASTLE.depth / 2 - CASTLE.wallThickness / 2;
   const doorway = helpers.createDoors({
-    x: 0, z,
+    x: 0,
+    z,
     width: CASTLE.gateWidth,
     height: CASTLE.gateHeight,
     thickness: CASTLE.gateThickness,
@@ -224,7 +305,15 @@ function createCauseway(helpers, materials) {
   const walkY = height / 2;
   const walkZ = wallOuterZ + length / 2;
 
-  helpers.createBlock(width, height, length, 0, walkY, walkZ, materials.platform);
+  helpers.createBlock(
+    width,
+    height,
+    length,
+    0,
+    walkY,
+    walkZ,
+    materials.platform,
+  );
 
   const padRadius = CASTLE.causewayPadRadius;
   const padZ = wallOuterZ + length + padRadius - 2;
@@ -232,7 +321,7 @@ function createCauseway(helpers, materials) {
 }
 ```
 
-A calçada externa, por onde o jogador entra no castelo (é sobre ela que a câmera nasce, ver `CAMERA.initialPosition` em [`config.js`](../js/config.js)). `wallOuterZ`: a face externa da muralha frontal (`CASTLE.depth / 2`, sem descontar a espessura — é a borda mais externa). Um bloco reto (`width` igual à largura do portão, para a calçada não ser mais larga que a própria entrada) se estende de `wallOuterZ` até `wallOuterZ + length`, com `walkZ` marcando seu centro. Depois, um cilindro (`padRadius`) forma um "pátio circular" na ponta da calçada — `padZ` é calculado para esse círculo continuar a partir de onde o bloco reto termina, com uma pequena sobreposição (`- 2`) garantindo que não sobre nenhuma fresta entre os dois.
+A calçada externa, por onde o jogador entra no castelo (é sobre ela que a câmera nasce, ver `CAMERA.initialPosition` em `[config.js](../js/config.js)`). `wallOuterZ`: a face externa da muralha frontal (`CASTLE.depth / 2`, sem descontar a espessura — é a borda mais externa). Um bloco reto (`width` igual à largura do portão, para a calçada não ser mais larga que a própria entrada) se estende de `wallOuterZ` até `wallOuterZ + length`, com `walkZ` marcando seu centro. Depois, um cilindro (`padRadius`) forma um "pátio circular" na ponta da calçada — `padZ` é calculado para esse círculo continuar a partir de onde o bloco reto termina, com uma pequena sobreposição (`- 2`) garantindo que não sobre nenhuma fresta entre os dois.
 
 ## `createWallTopAccess` (linhas 260-276)
 
@@ -246,8 +335,12 @@ function createWallTopAccess(helpers, materials) {
   const targetHeight = CASTLE.wallHeight + CASTLE.wallWalkThickness;
 
   helpers.createStairsToHeight({
-    x: stairX, z: startZ, targetHeight,
-    material: materials.platform, axis: 'z', sign: -1,
+    x: stairX,
+    z: startZ,
+    targetHeight,
+    material: materials.platform,
+    axis: 'z',
+    sign: -1,
   });
 }
 ```
