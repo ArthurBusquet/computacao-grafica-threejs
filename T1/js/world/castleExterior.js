@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { CASTLE, STAIR, DOOR } from '../config.js';
 
 /**
@@ -11,6 +12,7 @@ import { CASTLE, STAIR, DOOR } from '../config.js';
 export function buildCastleExterior(_parent, helpers, materials, doorSystem) {
   createWalls(helpers, materials);
   createTowers(helpers, materials);
+  createGateTowers(_parent, helpers, materials);
   createMainGate(helpers, materials, doorSystem);
   createCauseway(helpers, materials);
   createWallTopAccess(helpers, materials);
@@ -276,6 +278,136 @@ function createRearTower(helpers, materials, x, z) {
   addRectParapet(helpers, materials, x, z, sizeX, sizeZ);
 }
 
+/**
+ * Three separate gatehouse objects: L-shaped towers flanking the gate
+ * (cutout on the outer-front corner) and a rear tower on the courtyard
+ * side that overlaps them in plan so they read as one block.
+ */
+function createGateTowers(parent, helpers, materials) {
+  const left = new THREE.Group();
+  left.name = 'GateTowerLeft';
+  parent.add(left);
+  createFlankingGateTower(helpers, materials, left, -1);
+
+  const right = new THREE.Group();
+  right.name = 'GateTowerRight';
+  parent.add(right);
+  createFlankingGateTower(helpers, materials, right, 1);
+
+  const rear = new THREE.Group();
+  rear.name = 'GateTowerRear';
+  parent.add(rear);
+  createGateTowerRear(helpers, materials, rear);
+}
+
+function createFlankingGateTower(helpers, materials, group, side) {
+  const {
+    gateWidth,
+    gateTowerHeight: height,
+    gateTowerBodyWidth: bodyW,
+    gateTowerWingWidth: wingW,
+    gateTowerBodyDepth: bodyD,
+    gateTowerWingDepth: wingD,
+  } = CASTLE;
+  const layout = getCurtainLayout();
+  const wallBackZ = layout.frontOuterZ - layout.t;
+  const bodyX = side * (gateWidth / 2 + bodyW / 2);
+  const bodyZ = wallBackZ + bodyD / 2;
+  const wingX = side * (gateWidth / 2 + wingW / 2);
+  const wingZ = wallBackZ + wingD / 2;
+
+  addGateTowerBlock(
+    helpers,
+    materials,
+    group,
+    bodyX,
+    bodyZ,
+    bodyW,
+    bodyD,
+    height,
+  );
+  addGateTowerBlock(
+    helpers,
+    materials,
+    group,
+    wingX,
+    wingZ,
+    wingW,
+    wingD,
+    height,
+  );
+}
+
+function createGateTowerRear(helpers, materials, group) {
+  const {
+    gateWidth,
+    gateHeight,
+    gateTowerHeight: height,
+    gateTowerRearWidth: width,
+    gateTowerRearDepth: depth,
+  } = CASTLE;
+  const curtainZ = getCurtainLayout().frontOuterZ;
+  const z = curtainZ - depth / 2;
+  const pierW = (width - gateWidth) / 2;
+  const pierX = gateWidth / 2 + pierW / 2;
+  const lintelH = height - gateHeight;
+
+  const left = helpers.createBlock(
+    pierW,
+    height,
+    depth,
+    -pierX,
+    height / 2,
+    z,
+    materials.tower,
+  );
+  const right = helpers.createBlock(
+    pierW,
+    height,
+    depth,
+    pierX,
+    height / 2,
+    z,
+    materials.tower,
+  );
+  const lintel = helpers.createBlock(
+    gateWidth,
+    lintelH,
+    depth,
+    0,
+    gateHeight + lintelH / 2,
+    z,
+    materials.tower,
+  );
+  const floor = addRectTowerFloor(helpers, materials, 0, z, width, depth);
+  const parapet = addRectParapet(helpers, materials, 0, z, width, depth);
+  group.add(left, right, lintel, floor, ...parapet);
+}
+
+function addGateTowerBlock(
+  helpers,
+  materials,
+  group,
+  x,
+  z,
+  sizeX,
+  sizeZ,
+  height,
+) {
+  const body = helpers.createBlock(
+    sizeX,
+    height,
+    sizeZ,
+    x,
+    height / 2,
+    z,
+    materials.tower,
+  );
+  const floor = addRectTowerFloor(helpers, materials, x, z, sizeX, sizeZ);
+  const parapet = addRectParapet(helpers, materials, x, z, sizeX, sizeZ);
+  group.add(body, floor, ...parapet);
+}
+
 function addTowerFloor(helpers, materials, x, z, radius) {
   const thickness = CASTLE.towerFloorThickness;
   const y = CASTLE.towerHeight + thickness / 2;
@@ -291,7 +423,7 @@ function addTowerFloor(helpers, materials, x, z, radius) {
 
 function addRectTowerFloor(helpers, materials, x, z, sizeX, sizeZ) {
   const thickness = CASTLE.towerFloorThickness;
-  helpers.createBlock(
+  return helpers.createBlock(
     sizeX,
     thickness,
     sizeZ,
@@ -335,42 +467,44 @@ function addRectParapet(helpers, materials, x, z, sizeX, sizeZ) {
   const halfZ = sizeZ / 2;
   const innerZ = sizeZ - 2 * thickness;
 
-  helpers.createBlock(
-    sizeX,
-    height,
-    thickness,
-    x,
-    y,
-    z + halfZ - thickness / 2,
-    materials.tower,
-  );
-  helpers.createBlock(
-    sizeX,
-    height,
-    thickness,
-    x,
-    y,
-    z - halfZ + thickness / 2,
-    materials.tower,
-  );
-  helpers.createBlock(
-    thickness,
-    height,
-    innerZ,
-    x + halfX - thickness / 2,
-    y,
-    z,
-    materials.tower,
-  );
-  helpers.createBlock(
-    thickness,
-    height,
-    innerZ,
-    x - halfX + thickness / 2,
-    y,
-    z,
-    materials.tower,
-  );
+  return [
+    helpers.createBlock(
+      sizeX,
+      height,
+      thickness,
+      x,
+      y,
+      z + halfZ - thickness / 2,
+      materials.tower,
+    ),
+    helpers.createBlock(
+      sizeX,
+      height,
+      thickness,
+      x,
+      y,
+      z - halfZ + thickness / 2,
+      materials.tower,
+    ),
+    helpers.createBlock(
+      thickness,
+      height,
+      innerZ,
+      x + halfX - thickness / 2,
+      y,
+      z,
+      materials.tower,
+    ),
+    helpers.createBlock(
+      thickness,
+      height,
+      innerZ,
+      x - halfX + thickness / 2,
+      y,
+      z,
+      materials.tower,
+    ),
+  ];
 }
 
 function createMainGate(helpers, materials, doorSystem) {

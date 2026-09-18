@@ -126,6 +126,14 @@ export const CASTLE = {
   rearTowerWidth: 8,
   rearTowerDepth: 6,
   towerOverlapRear: 1.2,
+  // Gatehouse: two L-shaped flanking towers + one rear tower over the gate (plan view).
+  gateTowerHeight: 10,
+  gateTowerBodyWidth: 6,
+  gateTowerWingWidth: 4,
+  gateTowerBodyDepth: 4,
+  gateTowerWingDepth: 6,
+  gateTowerRearWidth: 6,
+  gateTowerRearDepth: 6,
 };
 
 /**
