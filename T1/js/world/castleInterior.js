@@ -41,6 +41,11 @@ export function buildCastleInterior(_parent, helpers, materials, doorSystem) {
 
 function createCourtyard(helpers, materials) {
    helpers.createPlane(CASTLE.width, CASTLE.depth, 0, 0.02, 0, materials.courtyard);
+   const jogWidth = Math.abs(CASTLE.frontLeftX - CASTLE.rearLeftX);
+   if (jogWidth > 0.05) {
+      const jogX = (CASTLE.frontLeftX + CASTLE.rearLeftX) / 2;
+      helpers.createPlane(jogWidth, CASTLE.leftFrontJogZ, jogX, 0.02, CASTLE.leftFrontJogZ / 2, materials.courtyard);
+   }
 }
 
 function createBuilding(helpers, materials, doorSystem, spec) {
