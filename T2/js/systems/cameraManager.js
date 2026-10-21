@@ -142,7 +142,7 @@ export class CameraManager {
       this.orbitControls.target.copy(CAMERA.orbitTarget);
 
       // Orbiting is driven by dragging the visible mouse cursor, unlike
-      // first-person mode where it stays hidden (see css/T1.css).
+      // first-person mode where it stays hidden (see css/T2.css).
       document.body.classList.add('orbit-mode');
 
       this.orbitControls.enabled = true;

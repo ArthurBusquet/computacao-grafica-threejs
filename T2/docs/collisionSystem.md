@@ -1,6 +1,6 @@
 # `collisionSystem.js` — explicação linha a linha
 
-Arquivo: [`T1/js/systems/collisionSystem.js`](../js/systems/collisionSystem.js)
+Arquivo: [`T2/js/systems/collisionSystem.js`](../js/systems/collisionSystem.js)
 
 `CollisionSystem` é o único lugar do projeto responsável por toda consulta de colisão do jogo: o jogador deslizar ao longo de paredes, subir escadas como se fossem uma rampa, cair suavemente para um nível mais baixo, e projéteis desaparecerem ao acertar algo. Tudo é feito com _bounding boxes_ (`THREE.Box3` + `intersectsBox`), na mesma linha do padrão usado em `examples/exampleCollision.js`.
 

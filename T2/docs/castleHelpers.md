@@ -1,6 +1,6 @@
 # `castleHelpers.js` — explicação linha a linha
 
-Arquivo: [`T1/js/world/castleHelpers.js`](../js/world/castleHelpers.js)
+Arquivo: [`T2/js/world/castleHelpers.js`](../js/world/castleHelpers.js)
 
 Este arquivo não modela nada do castelo diretamente — ele só fabrica **funções de conveniência** para criar primitivas (caixas, cilindros, cones, planos, escadas e portas), todas já configuradas para adicionar o mesh criado ao grupo certo. Quem de fato desenha o castelo são [`castleExterior.js`](../js/world/castleExterior.js) e [`castleInterior.js`](../js/world/castleInterior.js), que chamam essas funções repetidamente.
 
@@ -24,16 +24,19 @@ export function createHelpers(parent) {
 
 - `THREE`: para todas as geometrias primitivas (`BoxGeometry`, `CylinderGeometry`, `ConeGeometry`, `PlaneGeometry`) e para `Group`/`Vector3`.
 - `STAIR`, `DOOR`: constantes de [`config.js`](../js/config.js) (proporção padrão de degraus e configuração das portas).
-- `createHelpers(parent)` **não é uma classe** — é uma *factory function* que recebe o grupo pai (`parent`, normalmente o grupo raiz do castelo) e devolve um objeto com várias funções internas. Essa é a razão de ser do arquivo: em vez de cada função de criação precisar receber `parent` como argumento toda vez que é chamada, ela é capturada uma única vez por *closure* (fecho léxico) — todas as funções internas "lembram" do `parent` recebido aqui, sem precisar repeti-lo em cada chamada de `helpers.createBlock(...)`.
+- `createHelpers(parent)` **não é uma classe** — é uma _factory function_ que recebe o grupo pai (`parent`, normalmente o grupo raiz do castelo) e devolve um objeto com várias funções internas. Essa é a razão de ser do arquivo: em vez de cada função de criação precisar receber `parent` como argumento toda vez que é chamada, ela é capturada uma única vez por _closure_ (fecho léxico) — todas as funções internas "lembram" do `parent` recebido aqui, sem precisar repeti-lo em cada chamada de `helpers.createBlock(...)`.
 
 ## `createBlock` (linhas 12-21)
 
 ```js
 function createBlock(width, height, depth, x, y, z, material) {
-   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
-   mesh.position.set(x, y, z);
-   parent.add(mesh);
-   return mesh;
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(width, height, depth),
+    material,
+  );
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
 }
 ```
 
@@ -45,13 +48,13 @@ O comentário acima (linha 13) documenta uma convenção usada em **todo** o res
 
 ```js
 function createCylinder(radius, height, x, z, material, radialSegments = 20) {
-   const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius, radius, height, radialSegments),
-      material,
-   );
-   mesh.position.set(x, height / 2, z);
-   parent.add(mesh);
-   return mesh;
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, height, radialSegments),
+    material,
+  );
+  mesh.position.set(x, height / 2, z);
+  parent.add(mesh);
+  return mesh;
 }
 ```
 
@@ -61,10 +64,13 @@ Cria um cilindro **vertical** (usado nas torres e nos pisos circulares). `Cylind
 
 ```js
 function createCone(radius, height, x, y, z, material, radialSegments = 16) {
-   const mesh = new THREE.Mesh(new THREE.ConeGeometry(radius, height, radialSegments), material);
-   mesh.position.set(x, y, z);
-   parent.add(mesh);
-   return mesh;
+  const mesh = new THREE.Mesh(
+    new THREE.ConeGeometry(radius, height, radialSegments),
+    material,
+  );
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
 }
 ```
 
@@ -74,11 +80,11 @@ Semelhante a `createBlock`, mas para cones: `y` aqui **é** um parâmetro explí
 
 ```js
 function createPlane(width, depth, x, y, z, material) {
-   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
-   mesh.rotation.x = -Math.PI / 2;
-   mesh.position.set(x, y, z);
-   parent.add(mesh);
-   return mesh;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
 }
 ```
 
@@ -87,18 +93,31 @@ Cria um plano **horizontal** (usado para o piso do pátio). Um `PlaneGeometry` p
 ## `createSimpleStairs` (linhas 59-87)
 
 ```js
-function createSimpleStairs({ x, y = 0, z, stepWidth, stepRise, stepRun, steps, material, axis = 'z', sign = 1 }) {
-   const meshes = [];
-   for (let i = 0; i < steps; i++) {
-      const height = (i + 1) * stepRise;
-      const along = (i * stepRun + stepRun / 2) * sign;
-      const cx = axis === 'x' ? x + along : x;
-      const cz = axis === 'z' ? z + along : z;
-      const sizeX = axis === 'x' ? stepRun : stepWidth;
-      const sizeZ = axis === 'z' ? stepRun : stepWidth;
-      meshes.push(createBlock(sizeX, height, sizeZ, cx, y + height / 2, cz, material));
-   }
-   return meshes;
+function createSimpleStairs({
+  x,
+  y = 0,
+  z,
+  stepWidth,
+  stepRise,
+  stepRun,
+  steps,
+  material,
+  axis = "z",
+  sign = 1,
+}) {
+  const meshes = [];
+  for (let i = 0; i < steps; i++) {
+    const height = (i + 1) * stepRise;
+    const along = (i * stepRun + stepRun / 2) * sign;
+    const cx = axis === "x" ? x + along : x;
+    const cz = axis === "z" ? z + along : z;
+    const sizeX = axis === "x" ? stepRun : stepWidth;
+    const sizeZ = axis === "z" ? stepRun : stepWidth;
+    meshes.push(
+      createBlock(sizeX, height, sizeZ, cx, y + height / 2, cz, material),
+    );
+  }
+  return meshes;
 }
 ```
 
@@ -116,18 +135,29 @@ Essa forma "maciça" (e não "degraus ocos") é o que faz o sistema de colisão 
 ## `createStairsToHeight` (linhas 88-116)
 
 ```js
-function createStairsToHeight({ x, y = 0, z, targetHeight, material, axis = 'z', sign = 1, width = STAIR.width }) {
-   const steps = Math.max(1, Math.round(targetHeight / STAIR.rise));
-   return createSimpleStairs({
-      x, y, z,
-      stepWidth: width,
-      stepRise: STAIR.rise,
-      stepRun: STAIR.run,
-      steps,
-      material,
-      axis,
-      sign,
-   });
+function createStairsToHeight({
+  x,
+  y = 0,
+  z,
+  targetHeight,
+  material,
+  axis = "z",
+  sign = 1,
+  width = STAIR.width,
+}) {
+  const steps = Math.max(1, Math.round(targetHeight / STAIR.rise));
+  return createSimpleStairs({
+    x,
+    y,
+    z,
+    stepWidth: width,
+    stepRise: STAIR.rise,
+    stepRun: STAIR.run,
+    steps,
+    material,
+    axis,
+    sign,
+  });
 }
 ```
 
@@ -150,19 +180,22 @@ function createDoors({ x, z, width, height, thickness = DOOR.leafThickness, faci
    parent.add(group);
 ```
 
-Cria uma porta de duas folhas. Primeiro, `yaw` traduz a palavra `facing` (`'south'`/`'west'`/`'north'`/`'east'`) num ângulo de rotação em Y usando um objeto como tabela de consulta (*lookup table*) — uma alternativa mais legível a uma cadeia de `if/else`. Depois cria um `Group` vazio (o "pivô" da porta inteira), posicionado em `(x, 0, z)` e já rotacionado por `yaw`: **todo o resto da porta é filho desse grupo**, então basta girar o grupo para orientar a porta inteira para qualquer um dos quatro lados, sem duplicar lógica geométrica para cada direção. O comentário da função (linhas 120-121) documenta a convenção: "local +Z do grupo é a direção de aproximação (fora)" — ou seja, a porta é sempre modelada como se estivesse virada para o sul (`yaw = 0`), e a rotação do grupo é o que a reorienta para os outros lados.
+Cria uma porta de duas folhas. Primeiro, `yaw` traduz a palavra `facing` (`'south'`/`'west'`/`'north'`/`'east'`) num ângulo de rotação em Y usando um objeto como tabela de consulta (_lookup table_) — uma alternativa mais legível a uma cadeia de `if/else`. Depois cria um `Group` vazio (o "pivô" da porta inteira), posicionado em `(x, 0, z)` e já rotacionado por `yaw`: **todo o resto da porta é filho desse grupo**, então basta girar o grupo para orientar a porta inteira para qualquer um dos quatro lados, sem duplicar lógica geométrica para cada direção. O comentário da função (linhas 120-121) documenta a convenção: "local +Z do grupo é a direção de aproximação (fora)" — ou seja, a porta é sempre modelada como se estivesse virada para o sul (`yaw = 0`), e a rotação do grupo é o que a reorienta para os outros lados.
 
 ```js
-   const leafWidth = width / 2 - 0.015;
-   const openAngle = DOOR.openAngle;
+const leafWidth = width / 2 - 0.015;
+const openAngle = DOOR.openAngle;
 
-   const leftHinge = new THREE.Group();
-   leftHinge.position.set(-width / 2, 0, 0);
-   group.add(leftHinge);
-   const leftLeaf = new THREE.Mesh(new THREE.BoxGeometry(leafWidth, height, thickness), material);
-   leftLeaf.position.set(leafWidth / 2, height / 2, 0);
-   leftLeaf.userData.isDoor = true;
-   leftHinge.add(leftLeaf);
+const leftHinge = new THREE.Group();
+leftHinge.position.set(-width / 2, 0, 0);
+group.add(leftHinge);
+const leftLeaf = new THREE.Mesh(
+  new THREE.BoxGeometry(leafWidth, height, thickness),
+  material,
+);
+leftLeaf.position.set(leafWidth / 2, height / 2, 0);
+leftLeaf.userData.isDoor = true;
+leftHinge.add(leftLeaf);
 ```
 
 - `leafWidth = width / 2 - 0.015`: cada folha ocupa metade da largura total do vão, menos uma folguinha de 1.5cm (para as duas folhas não se sobreporem/colidirem visualmente no meio quando fechadas).
@@ -172,13 +205,16 @@ Cria uma porta de duas folhas. Primeiro, `yaw` traduz a palavra `facing` (`'sout
 - `leftHinge.add(leftLeaf)`: a folha é filha da dobradiça — por isso girar a dobradiça também gira a folha junto (herança de transformação da hierarquia de `Object3D`).
 
 ```js
-   const rightHinge = new THREE.Group();
-   rightHinge.position.set(width / 2, 0, 0);
-   group.add(rightHinge);
-   const rightLeaf = new THREE.Mesh(new THREE.BoxGeometry(leafWidth, height, thickness), material);
-   rightLeaf.position.set(-leafWidth / 2, height / 2, 0);
-   rightLeaf.userData.isDoor = true;
-   rightHinge.add(rightLeaf);
+const rightHinge = new THREE.Group();
+rightHinge.position.set(width / 2, 0, 0);
+group.add(rightHinge);
+const rightLeaf = new THREE.Mesh(
+  new THREE.BoxGeometry(leafWidth, height, thickness),
+  material,
+);
+rightLeaf.position.set(-leafWidth / 2, height / 2, 0);
+rightLeaf.userData.isDoor = true;
+rightHinge.add(rightLeaf);
 ```
 
 Espelho exato da folha esquerda: dobradiça na borda **direita** (`+width / 2`), folha deslocada `-leafWidth / 2` (para a **esquerda** dessa dobradiça, esticando-se para o centro do vão, na direção oposta à da folha esquerda).
@@ -196,6 +232,7 @@ Espelho exato da folha esquerda: dobradiça na borda **direita** (`+width / 2`),
 ```
 
 Devolve tudo que quem chamou vai precisar:
+
 - `group`: o grupo raiz da porta inteira (usado por quem precisar manipular a porta como um todo — hoje nenhum chamador usa este campo).
 - `triggerPoint`: um ponto no meio do vão, na metade da altura — usado por `DoorSystem` para medir a distância até o jogador e decidir quando abrir.
 - `leaves`: um array com as duas dobradiças e o ângulo que cada uma deve girar quando totalmente aberta. Repare que a folha direita recebe `-openAngle` (negativo) — as duas dobradiças giram em **sentidos opostos**, para as folhas se abrirem uma para cada lado (para dentro), em vez de girarem na mesma direção (o que as faria se cruzar).

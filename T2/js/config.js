@@ -50,9 +50,16 @@ export const PLAYER = {
   radius: 0.35,
   walkSpeed: 6,
   stepHeight: 1.05,
-  climbSpeed: 9,
+  // walkSpeed * (STAIR.rise / STAIR.run): climbing one step takes about as
+  // long as crossing its run, so the rise tracks the walk continuously
+  // instead of snapping - the "ramp" feel required by the assignment.
+  climbSpeed: 3.5,
   fallSpeed: 12,
-  supportRadius: 0.2,
+  // Small, close to the player's own footprint, so the detected support is
+  // the step actually underfoot - not one a run or two further up the
+  // flight, which made the camera anticipate height changes early and feel
+  // like it was popping between steps instead of rising continuously.
+  supportRadius: 0.25,
 };
 
 /** Weapon and projectile tuning for the shooting system. */

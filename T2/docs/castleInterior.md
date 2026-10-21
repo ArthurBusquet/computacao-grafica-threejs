@@ -1,6 +1,6 @@
 # `castleInterior.js` — explicação linha a linha
 
-Arquivo: [`T1/js/world/castleInterior.js`](../js/world/castleInterior.js)
+Arquivo: [`T2/js/world/castleInterior.js`](../js/world/castleInterior.js)
 
 Monta o interior do castelo: o piso do pátio e as duas construções internas exigidas pelo enunciado, cada uma com porta, escada interna e um telhado plano (laje) com um vão por onde a escada emerge.
 
@@ -9,7 +9,7 @@ Monta o interior do castelo: o piso do pátio e as duas construções internas e
 ## Import (linha 1)
 
 ```js
-import { CASTLE, STAIR } from '../config.js';
+import { CASTLE, STAIR } from "../config.js";
 ```
 
 `CASTLE`: dimensões gerais do castelo (usadas aqui só para o piso do pátio e a espessura da laje). `STAIR`: a proporção padrão de degraus, usada para calcular quantos degraus (e que comprimento) a escada de cada prédio vai ter, **antes** de efetivamente criá-la.
@@ -18,15 +18,31 @@ import { CASTLE, STAIR } from '../config.js';
 
 ```js
 export function buildCastleInterior(_parent, helpers, materials, doorSystem) {
-   createCourtyard(helpers, materials);
-   createBuilding(helpers, materials, doorSystem, {
-      x: -3, z: -14, width: 10, depth: 12, wallHeight: 5, wallThickness: 0.45,
-      doorWall: 'south', stairWall: 'west', doorWidth: 1.8, doorHeight: 2.4,
-   });
-   createBuilding(helpers, materials, doorSystem, {
-      x: 11, z: 4, width: 8, depth: 12, wallHeight: 5, wallThickness: 0.45,
-      doorWall: 'west', stairWall: 'east', doorWidth: 1.8, doorHeight: 2.4,
-   });
+  createCourtyard(helpers, materials);
+  createBuilding(helpers, materials, doorSystem, {
+    x: -3,
+    z: -14,
+    width: 10,
+    depth: 12,
+    wallHeight: 5,
+    wallThickness: 0.45,
+    doorWall: "south",
+    stairWall: "west",
+    doorWidth: 1.8,
+    doorHeight: 2.4,
+  });
+  createBuilding(helpers, materials, doorSystem, {
+    x: 11,
+    z: 4,
+    width: 8,
+    depth: 12,
+    wallHeight: 5,
+    wallThickness: 0.45,
+    doorWall: "west",
+    stairWall: "east",
+    doorWidth: 1.8,
+    doorHeight: 2.4,
+  });
 }
 ```
 
@@ -38,11 +54,18 @@ Primeiro cria o piso do pátio, depois chama `createBuilding` duas vezes — uma
 
 ```js
 function createCourtyard(helpers, materials) {
-   helpers.createPlane(CASTLE.width, CASTLE.depth, 0, 0.02, 0, materials.courtyard);
+  helpers.createPlane(
+    CASTLE.width,
+    CASTLE.depth,
+    0,
+    0.02,
+    0,
+    materials.courtyard,
+  );
 }
 ```
 
-Um único plano horizontal cobrindo toda a área interna do castelo (mesma largura/profundidade das muralhas), a `y = 0.02` — ligeiramente acima do chão base do terreno (que fica em `y ≈ 0`), evitando *z-fighting* (dois planos quase coincidentes "brigando" visualmente por qual aparece por cima).
+Um único plano horizontal cobrindo toda a área interna do castelo (mesma largura/profundidade das muralhas), a `y = 0.02` — ligeiramente acima do chão base do terreno (que fica em `y ≈ 0`), evitando _z-fighting_ (dois planos quase coincidentes "brigando" visualmente por qual aparece por cima).
 
 ## `createBuilding` — monta um prédio inteiro (linhas 46-106)
 
@@ -54,44 +77,69 @@ function createBuilding(helpers, materials, doorSystem, spec) {
 Desestrutura o objeto de configuração vindo de `buildCastleInterior`.
 
 ```js
-   helpers.createBlock(width, 0.2, depth, x, 0.1, z, materials.building);
+helpers.createBlock(width, 0.2, depth, x, 0.1, z, materials.building);
 ```
 
 O piso térreo: uma caixa achatada (altura 0.2) centrada em `y = 0.1`, ou seja, com a base em `y = 0` e o topo em `y = 0.2`.
 
 ```js
-   addWallsWithDoor(helpers, materials.building, {
-      x, z, width, depth, height: wallHeight, thickness: wallThickness,
-      doorWall, doorWidth, doorHeight,
-   });
+addWallsWithDoor(helpers, materials.building, {
+  x,
+  z,
+  width,
+  depth,
+  height: wallHeight,
+  thickness: wallThickness,
+  doorWall,
+  doorWidth,
+  doorHeight,
+});
 ```
 
 Constrói as quatro paredes, deixando um vão aberto na parede indicada por `doorWall` (função explicada mais abaixo).
 
 ```js
-   addDoor(helpers, materials.door, doorSystem, {
-      x, z, width, depth, thickness: wallThickness,
-      doorWall, doorWidth, doorHeight,
-   });
+addDoor(helpers, materials.door, doorSystem, {
+  x,
+  z,
+  width,
+  depth,
+  thickness: wallThickness,
+  doorWall,
+  doorWidth,
+  doorHeight,
+});
 ```
 
 Preenche esse vão com a porta de verdade (as folhas animadas) e a registra no `doorSystem`.
 
 ```js
-   const slabT = CASTLE.buildingSlabThickness;
-   const targetHeight = wallHeight + slabT;
-   const steps = Math.max(1, Math.round(targetHeight / STAIR.rise));
-   const stairLength = steps * STAIR.run;
-   const stair = stairPlacement({ x, z, width, depth, wallThickness, stairWall, stairLength });
+const slabT = CASTLE.buildingSlabThickness;
+const targetHeight = wallHeight + slabT;
+const steps = Math.max(1, Math.round(targetHeight / STAIR.rise));
+const stairLength = steps * STAIR.run;
+const stair = stairPlacement({
+  x,
+  z,
+  width,
+  depth,
+  wallThickness,
+  stairWall,
+  stairLength,
+});
 ```
 
 Calcula tudo sobre a escada **antes** de criá-la: `targetHeight` é a altura das paredes **mais** a espessura da laje do telhado (a escada precisa vencer a laje inteira, não só as paredes, para o jogador emergir em cima dela). `steps`/`stairLength` replicam o mesmo cálculo que `helpers.createStairsToHeight` faria internamente — só que calculado aqui **antes** da chamada, porque `stairLength` (comprimento total da escada) é necessário para `stairPlacement` decidir o tamanho do buraco a recortar no telhado.
 
 ```js
-   helpers.createStairsToHeight({
-      x: stair.x, z: stair.z, targetHeight,
-      material: materials.platform, axis: stair.axis, sign: stair.sign,
-   });
+helpers.createStairsToHeight({
+  x: stair.x,
+  z: stair.z,
+  targetHeight,
+  material: materials.platform,
+  axis: stair.axis,
+  sign: stair.sign,
+});
 ```
 
 Cria de fato a escada, usando a posição/direção que `stairPlacement` calculou.
@@ -139,6 +187,7 @@ function stairPlacement({ x, z, width, depth, wallThickness, stairWall, stairLen
 ```
 
 Dois ramos praticamente idênticos (só espelhados em X): um para `stairWall === 'east'`, outro para o padrão (`'west'`, usado pelo primeiro prédio). Em ambos:
+
 - `sx`: encosta a escada perto da parede leste (`x + hw - inset`) ou oeste (`x - hw + inset`).
 - `sz`: sempre perto da parede sul do prédio (`z + hd - wallThickness`) — é daí que a escada começa a subir.
 - `axis: 'z', sign: -1`: a escada sobe andando no sentido -Z (para dentro do prédio).
@@ -180,13 +229,17 @@ Chama `createDoors` de `castleHelpers.js` (cria as duas folhas com dobradiças),
 ## `addRoofSlab` (linhas 174-184)
 
 ```js
-function addRoofSlab(helpers, material, { x, z, width, depth, wallHeight, hole }) {
-   const thickness = CASTLE.buildingSlabThickness;
-   const y = wallHeight + thickness / 2;
-   const parts = subtractRect({ x, z, w: width, d: depth }, hole);
-   for (const part of parts) {
-      helpers.createBlock(part.w, thickness, part.d, part.x, y, part.z, material);
-   }
+function addRoofSlab(
+  helpers,
+  material,
+  { x, z, width, depth, wallHeight, hole },
+) {
+  const thickness = CASTLE.buildingSlabThickness;
+  const y = wallHeight + thickness / 2;
+  const parts = subtractRect({ x, z, w: width, d: depth }, hole);
+  for (const part of parts) {
+    helpers.createBlock(part.w, thickness, part.d, part.x, y, part.z, material);
+  }
 }
 ```
 
@@ -208,29 +261,44 @@ function subtractRect(outer, hole) {
    const hMaxZ = Math.min(oMaxZ, hole.z + hole.d / 2);
 ```
 
-Converte os dois retângulos (`outer` = a laje inteira, `hole` = o vão da escada) de "centro + tamanho" para "bordas mín/máx". O `Math.max`/`Math.min` no cálculo do buraco garante que ele fique recortado (*clamp*) para nunca ultrapassar os limites da própria laje.
+Converte os dois retângulos (`outer` = a laje inteira, `hole` = o vão da escada) de "centro + tamanho" para "bordas mín/máx". O `Math.max`/`Math.min` no cálculo do buraco garante que ele fique recortado (_clamp_) para nunca ultrapassar os limites da própria laje.
 
 ```js
-   const parts = [];
-   if (hMinX > oMinX + 0.05) {
-      parts.push({ x: (oMinX + hMinX) / 2, z: (oMinZ + oMaxZ) / 2, w: hMinX - oMinX, d: outer.d });
-   }
+const parts = [];
+if (hMinX > oMinX + 0.05) {
+  parts.push({
+    x: (oMinX + hMinX) / 2,
+    z: (oMinZ + oMaxZ) / 2,
+    w: hMinX - oMinX,
+    d: outer.d,
+  });
+}
 ```
 
 Faixa à **esquerda** do buraco (do início da laje até o início do buraco em X), cobrindo a profundidade inteira (`d: outer.d`) — só se tiver largura relevante (`> 0.05`, evitando caixas de espessura quase zero por erro de ponto flutuante).
 
 ```js
-   if (oMaxX > hMaxX + 0.05) {
-      parts.push({ x: (hMaxX + oMaxX) / 2, z: (oMinZ + oMaxZ) / 2, w: oMaxX - hMaxX, d: outer.d });
-   }
+if (oMaxX > hMaxX + 0.05) {
+  parts.push({
+    x: (hMaxX + oMaxX) / 2,
+    z: (oMinZ + oMaxZ) / 2,
+    w: oMaxX - hMaxX,
+    d: outer.d,
+  });
+}
 ```
 
 O mesmo, faixa à **direita** do buraco.
 
 ```js
-   if (hMinZ > oMinZ + 0.05) {
-      parts.push({ x: (hMinX + hMaxX) / 2, z: (oMinZ + hMinZ) / 2, w: hMaxX - hMinX, d: hMinZ - oMinZ });
-   }
+if (hMinZ > oMinZ + 0.05) {
+  parts.push({
+    x: (hMinX + hMaxX) / 2,
+    z: (oMinZ + hMinZ) / 2,
+    w: hMaxX - hMinX,
+    d: hMinZ - oMinZ,
+  });
+}
 ```
 
 Faixa de **frente** do buraco (entre o início da laje e o início do buraco em Z) — mas só na largura do buraco em X (`hMaxX - hMinX`), porque os cantos já foram cobertos pelas duas faixas laterais (que vão pela profundidade inteira). É a peça que fecha o "topo" do anel.
@@ -250,31 +318,59 @@ No total: até 2 faixas compridas (esquerda/direita, cobrindo toda a profundidad
 ## `addWallsWithDoor` (linhas 232-281)
 
 ```js
-function addWallsWithDoor(helpers, material, { x, z, width, depth, height, thickness, doorWall, doorWidth, doorHeight }) {
-   const hw = width / 2;
-   const hd = depth / 2;
-   const t = thickness;
+function addWallsWithDoor(
+  helpers,
+  material,
+  { x, z, width, depth, height, thickness, doorWall, doorWidth, doorHeight },
+) {
+  const hw = width / 2;
+  const hd = depth / 2;
+  const t = thickness;
 
-   addDoorOrSolidWall(helpers, material, {
-      isAlongX: true, centerX: x, centerZ: z - hd + t / 2,
-      wallLength: width, height, thickness: t, doorWidth, doorHeight,
-      hasDoor: doorWall === 'north',
-   });
-   addDoorOrSolidWall(helpers, material, {
-      isAlongX: true, centerX: x, centerZ: z + hd - t / 2,
-      wallLength: width, height, thickness: t, doorWidth, doorHeight,
-      hasDoor: doorWall === 'south',
-   });
-   addDoorOrSolidWall(helpers, material, {
-      isAlongX: false, centerX: x + hw - t / 2, centerZ: z,
-      wallLength: depth, height, thickness: t, doorWidth, doorHeight,
-      hasDoor: doorWall === 'east',
-   });
-   addDoorOrSolidWall(helpers, material, {
-      isAlongX: false, centerX: x - hw + t / 2, centerZ: z,
-      wallLength: depth, height, thickness: t, doorWidth, doorHeight,
-      hasDoor: doorWall === 'west',
-   });
+  addDoorOrSolidWall(helpers, material, {
+    isAlongX: true,
+    centerX: x,
+    centerZ: z - hd + t / 2,
+    wallLength: width,
+    height,
+    thickness: t,
+    doorWidth,
+    doorHeight,
+    hasDoor: doorWall === "north",
+  });
+  addDoorOrSolidWall(helpers, material, {
+    isAlongX: true,
+    centerX: x,
+    centerZ: z + hd - t / 2,
+    wallLength: width,
+    height,
+    thickness: t,
+    doorWidth,
+    doorHeight,
+    hasDoor: doorWall === "south",
+  });
+  addDoorOrSolidWall(helpers, material, {
+    isAlongX: false,
+    centerX: x + hw - t / 2,
+    centerZ: z,
+    wallLength: depth,
+    height,
+    thickness: t,
+    doorWidth,
+    doorHeight,
+    hasDoor: doorWall === "east",
+  });
+  addDoorOrSolidWall(helpers, material, {
+    isAlongX: false,
+    centerX: x - hw + t / 2,
+    centerZ: z,
+    wallLength: depth,
+    height,
+    thickness: t,
+    doorWidth,
+    doorHeight,
+    hasDoor: doorWall === "west",
+  });
 }
 ```
 
@@ -297,9 +393,9 @@ function addDoorOrSolidWall(helpers, material, spec) {
 Se a parede não tem porta, é só uma caixa maciça: se `isAlongX`, largura (X) é `wallLength` e profundidade (Z) é `thickness`; senão, invertido — porque uma parede leste/oeste é fina em X e comprida em Z.
 
 ```js
-   const side = (wallLength - doorWidth) / 2;
-   const lintelH = height - doorHeight;
-   const lintelY = doorHeight + lintelH / 2;
+const side = (wallLength - doorWidth) / 2;
+const lintelH = height - doorHeight;
+const lintelY = doorHeight + lintelH / 2;
 ```
 
 Se **tem** porta: `side` é a largura de cada pedaço de parede maciça ao lado do vão (o que sobra da parede dividido pelos dois lados). `lintelH`/`lintelY`: a "verga" (o pedaço acima da porta, do topo da porta até o teto) — altura é o que falta da parede menos a altura da porta, centro vertical no meio desse trecho.

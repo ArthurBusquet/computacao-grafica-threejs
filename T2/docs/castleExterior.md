@@ -1,6 +1,6 @@
 # `castleExterior.js` — explicação linha a linha
 
-Arquivo: `[T1/js/world/castleExterior.js](../js/world/castleExterior.js)`
+Arquivo: `[T2/js/world/castleExterior.js](../js/world/castleExterior.js)`
 
 Constrói o exterior do castelo, inspirado no Castelo de Bodiam: as muralhas retangulares, seis torres (quatro redondas nos cantos e duas quadradas nos meios das laterais), o portão principal animado, a calçada de acesso (_causeway_) e a escada de acesso ao adarve (o passeio no topo das muralhas).
 
@@ -9,7 +9,7 @@ Constrói o exterior do castelo, inspirado no Castelo de Bodiam: as muralhas ret
 ## Import (linha 1)
 
 ```js
-import { CASTLE, STAIR, DOOR } from '../config.js';
+import { CASTLE, STAIR, DOOR } from "../config.js";
 ```
 
 `CASTLE`: quase todas as dimensões usadas neste arquivo. `STAIR`: proporção padrão de degraus (usada na escada de acesso ao muro). `DOOR`: usado só para `DOOR.gateTriggerDistance` (a distância de gatilho do portão principal).
@@ -280,7 +280,7 @@ function createMainGate(helpers, materials, doorSystem) {
     width: CASTLE.gateWidth,
     height: CASTLE.gateHeight,
     thickness: CASTLE.gateThickness,
-    facing: 'south',
+    facing: "south",
     material: materials.door,
   });
   doorSystem.registerDoor({
@@ -339,7 +339,7 @@ function createWallTopAccess(helpers, materials) {
     z: startZ,
     targetHeight,
     material: materials.platform,
-    axis: 'z',
+    axis: "z",
     sign: -1,
   });
 }

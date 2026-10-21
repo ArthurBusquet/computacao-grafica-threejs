@@ -1,0 +1,18 @@
+Arthur Busquet 202135018
+
+Lucius Faltz 202235027
+
+Isabella Mourão 202165066AC
+
+
+Responsabilidades
+
+Modelagem do Ambiente: Lucius Faltz
+
+Sistema de colisão: Isabella Mourão
+
+Controle de câmera + sistema de disparo: Arthur Busquet
+
+
+
+

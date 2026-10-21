@@ -209,9 +209,12 @@ export class CollisionSystem {
    /**
     * Moves the player's height towards the surface underneath them.
     *
-    * Both climbing (a step just ahead) and falling (walked off a platform)
-    * happen at a fixed speed, never in one go: that is what makes stairs feel
-    * like a ramp and falls interpolate over time instead of teleport.
+    * Both climbing and descending a step happen at the same gentle
+    * climbSpeed, so stairs feel like a ramp in both directions - a true
+    * fall (the surface found is more than one step below, i.e. there was
+    * nothing to walk down onto) uses the faster fallSpeed instead, and
+    * neither ever happens in one go: that is what makes falls interpolate
+    * over time instead of teleport.
     *
     * @param {THREE.Object3D} player
     * @param {number} delta seconds elapsed since the previous frame
@@ -229,7 +232,7 @@ export class CollisionSystem {
          return;
       }
 
-      const speed = difference > 0 ? PLAYER.climbSpeed : PLAYER.fallSpeed;
+      const speed = Math.abs(difference) <= PLAYER.stepHeight ? PLAYER.climbSpeed : PLAYER.fallSpeed;
       const stepAmount = speed * delta;
 
       if (Math.abs(difference) <= stepAmount) player.position.y = targetY;

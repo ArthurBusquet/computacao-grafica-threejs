@@ -1,25 +1,25 @@
 # `main.js` — explicação linha a linha
 
-Arquivo: [`T1/js/main.js`](../js/main.js)
+Arquivo: [`T2/js/main.js`](../js/main.js)
 
-Ponto de entrada do jogo. Não implementa nenhuma regra de jogo por conta própria — só cria a cena e cada sistema, conecta uns aos outros (via *dependency injection* pelo construtor ou por callbacks) e conduz o *loop* de renderização. Toda a lógica de fato mora nos módulos importados.
+Ponto de entrada do jogo. Não implementa nenhuma regra de jogo por conta própria — só cria a cena e cada sistema, conecta uns aos outros (via _dependency injection_ pelo construtor ou por callbacks) e conduz o _loop_ de renderização. Toda a lógica de fato mora nos módulos importados.
 
 ---
 
 ## Imports (linhas 1-11)
 
 ```js
-import * as THREE from 'three';
-import { onWindowResize, InfoBox } from '../../libs/util/util.js';
-import { createScene } from './core/sceneSetup.js';
-import { CameraManager } from './systems/cameraManager.js';
-import { InputManager } from './systems/inputManager.js';
-import { WeaponSystem } from './systems/weaponSystem.js';
-import { ProjectileManager } from './systems/projectileManager.js';
-import { CollisionSystem } from './systems/collisionSystem.js';
-import { DoorSystem } from './systems/doorSystem.js';
-import { buildCastle } from './world/castle.js';
-import { CAMERA, MOUSE_BUTTONS } from './config.js';
+import * as THREE from "three";
+import { onWindowResize, InfoBox } from "../../libs/util/util.js";
+import { createScene } from "./core/sceneSetup.js";
+import { CameraManager } from "./systems/cameraManager.js";
+import { InputManager } from "./systems/inputManager.js";
+import { WeaponSystem } from "./systems/weaponSystem.js";
+import { ProjectileManager } from "./systems/projectileManager.js";
+import { CollisionSystem } from "./systems/collisionSystem.js";
+import { DoorSystem } from "./systems/doorSystem.js";
+import { buildCastle } from "./world/castle.js";
+import { CAMERA, MOUSE_BUTTONS } from "./config.js";
 ```
 
 `THREE`: usado aqui só para `THREE.Timer()` (o relógio do loop). `onWindowResize`/`InfoBox`: utilitários de `libs/util/util.js`, os mesmos usados nos exemplos do curso — o primeiro reajusta a câmera/renderer quando a janela muda de tamanho, o segundo cria a caixinha de texto persistente no canto com as instruções de comando. As demais importações trazem cada sistema do jogo e a função que monta o castelo inteiro.
@@ -31,7 +31,11 @@ const { scene, renderer, groundPlane } = createScene();
 
 const collisionSystem = new CollisionSystem(scene);
 
-const cameraManager = new CameraManager(renderer.domElement, CAMERA.initialPosition, collisionSystem);
+const cameraManager = new CameraManager(
+  renderer.domElement,
+  CAMERA.initialPosition,
+  collisionSystem,
+);
 scene.add(cameraManager.camera);
 ```
 
@@ -68,11 +72,11 @@ weaponSystem.createGunMesh();
 // ---------------------------------------------------------------------------
 const instructions = new InfoBox();
 instructions.addParagraph();
-instructions.add('Mover: WASD ou setas direcionais');
-instructions.add('Olhar: Mouse');
-instructions.add('Atirar: botao esquerdo ou direito do mouse');
-instructions.add('Camera orbital: tecla C');
-instructions.add('Pressione qualquer tecla ou clique para comecar');
+instructions.add("Mover: WASD ou setas direcionais");
+instructions.add("Olhar: Mouse");
+instructions.add("Atirar: botao esquerdo ou direito do mouse");
+instructions.add("Camera orbital: tecla C");
+instructions.add("Pressione qualquer tecla ou clique para comecar");
 instructions.show();
 ```
 
@@ -87,8 +91,8 @@ Cria a caixa de instruções (`InfoBox`, de `libs/util/util.js`) e adiciona cada
 // locked already so it doesn't keep re-requesting it every keystroke
 // during normal gameplay; lock() itself already guards against orbit mode.
 // ---------------------------------------------------------------------------
-window.addEventListener('keydown', () => {
-   if (!cameraManager.isLocked) cameraManager.lock();
+window.addEventListener("keydown", () => {
+  if (!cameraManager.isLocked) cameraManager.lock();
 });
 ```
 
@@ -97,10 +101,12 @@ Qualquer tecla pressionada, em qualquer momento do jogo, tenta travar o ponteiro
 ## Esconder a arma durante a órbita (linhas 67-70)
 
 ```js
-// The gun (crosshair is hidden purely via CSS, see css/T1.css) only makes
+// The gun (crosshair is hidden purely via CSS, see css/T2.css) only makes
 // sense while actually playing in first-person, not while inspecting the
 // scene from the orbital camera.
-cameraManager.onOrbitModeChange((isOrbitMode) => weaponSystem.setVisible(!isOrbitMode));
+cameraManager.onOrbitModeChange((isOrbitMode) =>
+  weaponSystem.setVisible(!isOrbitMode),
+);
 ```
 
 Conecta os dois sistemas por meio de um callback: sempre que o modo órbita mudar (em qualquer direção), a arma fica visível exatamente quando **não** se está orbitando (`!isOrbitMode`). Nem `CameraManager` nem `WeaponSystem` precisam se conhecer diretamente além dessa única linha de conexão.
@@ -116,25 +122,29 @@ Conecta os dois sistemas por meio de um callback: sempre que o modo órbita muda
 // isFirstPersonActive() only turns true once the async lock actually
 // engages, on a later event.
 // ---------------------------------------------------------------------------
-renderer.domElement.addEventListener('mousedown', (event) => {
-   if (!cameraManager.isLocked) {
-      cameraManager.lock();
-      return;
-   }
+renderer.domElement.addEventListener("mousedown", (event) => {
+  if (!cameraManager.isLocked) {
+    cameraManager.lock();
+    return;
+  }
 
-   const isFireButton = event.button === MOUSE_BUTTONS.left || event.button === MOUSE_BUTTONS.right;
-   if (isFireButton && cameraManager.isFirstPersonActive()) weaponSystem.fire();
+  const isFireButton =
+    event.button === MOUSE_BUTTONS.left || event.button === MOUSE_BUTTONS.right;
+  if (isFireButton && cameraManager.isFirstPersonActive()) weaponSystem.fire();
 });
 ```
 
 Um único listener de `mousedown` no canvas cobre dois comportamentos, decididos pelo estado atual:
+
 - **Se ainda não estiver travado**: o clique serve só para iniciar/retomar o jogo (`cameraManager.lock()`), e a função retorna imediatamente (`return`) sem tentar atirar. Isso é seguro mesmo que o botão pressionado seja o de atirar, porque `requestPointerLock()` é assíncrono — `cameraManager.isFirstPersonActive()` (usado logo abaixo) só se tornaria `true` num evento **futuro**, depois que o navegador efetivamente confirmar o lock, nunca dentro deste mesmo `mousedown` síncrono.
 - **Se já estiver travado**: checa se o botão pressionado é o esquerdo ou o direito (`MOUSE_BUTTONS.left`/`.right`, ambos válidos para atirar, por igual, conforme o enunciado) e, se for, e o jogador estiver realmente jogando em primeira pessoa (não orbitando), chama `weaponSystem.fire()`.
 
 ```js
 // The right mouse button also fires, so its default context menu must not
 // pop up while playing.
-renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
+renderer.domElement.addEventListener("contextmenu", (event) =>
+  event.preventDefault(),
+);
 ```
 
 Sem isso, clicar com o botão direito abriria o menu de contexto do navegador por cima do jogo — `preventDefault()` cancela esse comportamento padrão, liberando o botão direito para servir só como gatilho.
@@ -143,10 +153,12 @@ Sem isso, clicar com o botão direito abriria o menu de contexto do navegador po
 
 ```js
 // Listen window size changes
-window.addEventListener('resize', () => onWindowResize(cameraManager.getActiveCamera(), renderer));
+window.addEventListener("resize", () =>
+  onWindowResize(cameraManager.getActiveCamera(), renderer),
+);
 ```
 
-Sempre que a janela do navegador mudar de tamanho, `onWindowResize` (utilitário do curso) reajusta a proporção (*aspect ratio*) da câmera ativa e o tamanho do canvas do `renderer`, para a imagem nunca ficar distorcida ou cortada. `cameraManager.getActiveCamera()` é chamado **de novo a cada resize** (não uma vez só, guardado numa variável) — embora hoje a câmera ativa seja sempre a mesma instância nos dois modos (ver `cameraManager.md`), chamar o método garante que o código continue correto mesmo que isso mude no futuro.
+Sempre que a janela do navegador mudar de tamanho, `onWindowResize` (utilitário do curso) reajusta a proporção (_aspect ratio_) da câmera ativa e o tamanho do canvas do `renderer`, para a imagem nunca ficar distorcida ou cortada. `cameraManager.getActiveCamera()` é chamado **de novo a cada resize** (não uma vez só, guardado numa variável) — embora hoje a câmera ativa seja sempre a mesma instância nos dois modos (ver `cameraManager.md`), chamar o método garante que o código continue correto mesmo que isso mude no futuro.
 
 ## Loop de renderização (linhas 97-118)
 

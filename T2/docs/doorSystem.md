@@ -1,6 +1,6 @@
 # `doorSystem.js` — explicação linha a linha
 
-Arquivo: [`T1/js/systems/doorSystem.js`](../js/systems/doorSystem.js)
+Arquivo: [`T2/js/systems/doorSystem.js`](../js/systems/doorSystem.js)
 
 `DoorSystem` decide quando cada porta registrada (o portão principal e as duas portas internas) deve abrir ou fechar, com base na distância até o jogador, e anima suavemente o ângulo das dobradiças até o valor alvo. Ele não sabe nada sobre colisão — a caixa de colisão de cada folha é responsabilidade do `CollisionSystem` (ver [`docs/collisionSystem.md`](collisionSystem.md)), conectado só pela flag `userData.isDoor` marcada em `castleHelpers.js`.
 
@@ -9,7 +9,7 @@ Arquivo: [`T1/js/systems/doorSystem.js`](../js/systems/doorSystem.js)
 ## Import e comentário da classe (linhas 1-11)
 
 ```js
-import { DOOR } from '../config.js';
+import { DOOR } from "../config.js";
 
 /**
  * Opens each registered French doorway when the player is close enough
@@ -42,6 +42,7 @@ export class DoorSystem {
 ```
 
 Uma única lista, `this.doors`, guarda o estado de **cada** porta registrada. O comentário JSDoc acima documenta a forma exata de cada item (mesmo sem TypeScript, isso ajuda o editor/IDE a autocompletar e a quem lê entender a estrutura sem precisar procurar em `registerDoor`):
+
 - `triggerPoint`: onde medir a distância até o jogador.
 - `triggerDistance`: o raio dentro do qual a porta deve abrir.
 - `isNear`/`isOpen`: dois booleanos de estado (hoje sempre iguais entre si — ver `update()` abaixo).
@@ -97,19 +98,21 @@ Chamado uma vez por frame a partir de [`main.js`](../js/main.js) (`doorSystem.up
 ```
 
 Para cada porta registrada:
+
 - `dx`/`dz`: a diferença de posição entre o jogador e o ponto de gatilho da porta, **só em X e Z** (a altura/Y é ignorada de propósito — não importa se o jogador está no andar de cima ou embaixo, só a distância horizontal conta).
 - `dx * dx + dz * dz <= door.triggerDistance * door.triggerDistance`: compara o **quadrado** da distância com o quadrado do raio de gatilho, em vez de tirar a raiz quadrada (`Math.sqrt`) para comparar as distâncias diretamente. Matematicamente equivalente (para números não-negativos, `a² ≤ b² ⟺ a ≤ b`), mas evita uma operação de raiz quadrada — desnecessária aqui, já que só o resultado booleano (dentro/fora do raio) importa, nunca a distância exata.
 - `door.isOpen = door.isNear`: hoje esses dois campos são sempre sincronizados (não há nenhum atraso ou lógica extra entre "estar perto" e "estar aberta") — são mantidos como campos separados no estado por clareza semântica (um representa a causa, o outro o efeito), mesmo sendo redundantes no comportamento atual.
 
 ```js
-         const target = door.isNear ? 1 : 0;
-         const t = 1 - Math.exp(-DOOR.openSpeed * delta);
-         door.openAmount += (target - door.openAmount) * t;
+const target = door.isNear ? 1 : 0;
+const t = 1 - Math.exp(-DOOR.openSpeed * delta);
+door.openAmount += (target - door.openAmount) * t;
 ```
 
 Esta é a parte que faz a porta abrir/fechar **suavemente**, em vez de pular instantaneamente entre 0 e 1:
+
 - `target`: o valor para onde `openAmount` deveria estar indo — `1` (aberta) se perto, `0` (fechada) se longe.
-- `t = 1 - Math.exp(-DOOR.openSpeed * delta)`: a fração do caminho até o alvo que será percorrida **neste frame**. Essa é a fórmula clássica de interpolação exponencial (*exponential smoothing/lerp*, também chamada de "frame-rate independent damping"): `Math.exp(-k * delta)` decai de 1 (quando `delta = 0`) até 0 (conforme `delta` cresce), então `1 - exp(...)` cresce de 0 até 1 — quanto maior `DOOR.openSpeed` (a constante `k`), mais rápido `t` se aproxima de 1, e mais rápido a porta reage. O `delta` (tempo real decorrido) garante que a velocidade de abertura seja a mesma independente do framerate do computador — sem ele, um PC mais rápido (mais frames por segundo, `delta` menor a cada chamada) faria a porta abrir mais devagar em tempo real que um PC mais lento, se `t` fosse uma fração fixa por frame em vez de calculada assim.
+- `t = 1 - Math.exp(-DOOR.openSpeed * delta)`: a fração do caminho até o alvo que será percorrida **neste frame**. Essa é a fórmula clássica de interpolação exponencial (_exponential smoothing/lerp_, também chamada de "frame-rate independent damping"): `Math.exp(-k * delta)` decai de 1 (quando `delta = 0`) até 0 (conforme `delta` cresce), então `1 - exp(...)` cresce de 0 até 1 — quanto maior `DOOR.openSpeed` (a constante `k`), mais rápido `t` se aproxima de 1, e mais rápido a porta reage. O `delta` (tempo real decorrido) garante que a velocidade de abertura seja a mesma independente do framerate do computador — sem ele, um PC mais rápido (mais frames por segundo, `delta` menor a cada chamada) faria a porta abrir mais devagar em tempo real que um PC mais lento, se `t` fosse uma fração fixa por frame em vez de calculada assim.
 - `door.openAmount += (target - door.openAmount) * t`: a fórmula de interpolação em si — anda uma fração `t` da distância que falta (`target - openAmount`) na direção do alvo. Isso produz o efeito característico de "desacelerar conforme se aproxima do alvo" (quanto mais perto de `target`, menor `target - openAmount`, menor o passo) — nunca chega **exatamente** a 0 ou 1 em tempo finito (matematicamente, uma exponencial só se aproxima assintoticamente), mas na prática, após poucos frames, a diferença fica imperceptivelmente pequena.
 
 ```js

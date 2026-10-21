@@ -64,7 +64,7 @@ window.addEventListener('keydown', () => {
    if (!cameraManager.isLocked) cameraManager.lock();
 });
 
-// The gun (crosshair is hidden purely via CSS, see css/T1.css) only makes
+// The gun (crosshair is hidden purely via CSS, see css/T2.css) only makes
 // sense while actually playing in first-person, not while inspecting the
 // scene from the orbital camera.
 cameraManager.onOrbitModeChange((isOrbitMode) => weaponSystem.setVisible(!isOrbitMode));

@@ -1,6 +1,6 @@
 # `weaponSystem.js` — explicação linha a linha
 
-Arquivo: [`T1/js/systems/weaponSystem.js`](../js/systems/weaponSystem.js)
+Arquivo: [`T2/js/systems/weaponSystem.js`](../js/systems/weaponSystem.js)
 
 `WeaponSystem` cria o cilindro que representa a arma (anexado à câmera, na parte inferior da tela) e é o único ponto de entrada que o resto do jogo usa para pedir um disparo. Não sabe nada sobre como o projétil se move depois de criado — isso é responsabilidade do `ProjectileManager` (ver [`docs/projectileManager.md`](projectileManager.md)).
 
@@ -9,9 +9,9 @@ Arquivo: [`T1/js/systems/weaponSystem.js`](../js/systems/weaponSystem.js)
 ## Imports e vetores reutilizáveis (linhas 1-6)
 
 ```js
-import * as THREE from 'three';
-import { setDefaultMaterial } from '../../../libs/util/util.js';
-import { WEAPON } from '../config.js';
+import * as THREE from "three";
+import { setDefaultMaterial } from "../../../libs/util/util.js";
+import { WEAPON } from "../config.js";
 
 const MUZZLE_WORLD_POSITION = new THREE.Vector3();
 const FIRE_DIRECTION = new THREE.Vector3();
@@ -98,9 +98,9 @@ Só alterna a flag nativa `visible` de um `Object3D` do three.js (que faz o rend
 Sai imediatamente se a arma ainda não foi criada — proteção defensiva, já que `fire()` é chamado a partir de um listener de mouse em `main.js`, sem controle direto sobre a ordem de inicialização.
 
 ```js
-      const now = performance.now() / 1000;
-      if (now - this.lastShotTime < WEAPON.fireCooldown) return;
-      this.lastShotTime = now;
+const now = performance.now() / 1000;
+if (now - this.lastShotTime < WEAPON.fireCooldown) return;
+this.lastShotTime = now;
 ```
 
 - `performance.now()`: relógio de alta precisão do navegador, em milissegundos desde que a página carregou; dividido por 1000, vira segundos (para bater com a unidade de `WEAPON.fireCooldown`, também em segundos).

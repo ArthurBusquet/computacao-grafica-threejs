@@ -1,6 +1,6 @@
 # `projectileManager.js` — explicação linha a linha
 
-Arquivo: [`T1/js/systems/projectileManager.js`](../js/systems/projectileManager.js)
+Arquivo: [`T2/js/systems/projectileManager.js`](../js/systems/projectileManager.js)
 
 `ProjectileManager` é dono do conjunto de esferas ("tiros") ativas no jogo: cria cada uma, avança sua posição a cada frame, e a remove da cena quando ela colide com algo ou percorre uma distância máxima sem acertar nada.
 
@@ -9,9 +9,9 @@ Arquivo: [`T1/js/systems/projectileManager.js`](../js/systems/projectileManager.
 ## Imports (linhas 1-3)
 
 ```js
-import * as THREE from 'three';
-import { setDefaultMaterial } from '../../../libs/util/util.js';
-import { WEAPON } from '../config.js';
+import * as THREE from "three";
+import { setDefaultMaterial } from "../../../libs/util/util.js";
+import { WEAPON } from "../config.js";
 ```
 
 `THREE`: para `SphereGeometry`, `Mesh` e `Vector3` (indiretamente, via `.clone()`). `setDefaultMaterial`: mesma função de utilidade usada em todo o resto do projeto. `WEAPON`: tamanho, velocidade, distância máxima e cor do projétil, em [`config.js`](../js/config.js).
@@ -91,8 +91,8 @@ Chamado uma vez por frame a partir de [`main.js`](../js/main.js). `step`: a dist
 O comentário já explica a escolha: o laço percorre o array **de trás para frente** (do último índice até o `0`). Isso importa porque `removeProjectile` (chamado dentro deste mesmo laço, mais abaixo) usa `splice` para tirar um item do meio do array — o que desloca todos os itens **depois** dele uma posição para trás. Se o laço fosse do início para o fim e um item no meio fosse removido, o próximo item (que "escorregou" para o índice que acabou de ser processado) seria pulado sem ser atualizado naquele frame. Percorrendo de trás para frente, remover o item atual só afeta índices **já processados**, então nada é pulado.
 
 ```js
-         projectile.mesh.position.addScaledVector(projectile.direction, step);
-         projectile.travelDistance += step;
+projectile.mesh.position.addScaledVector(projectile.direction, step);
+projectile.travelDistance += step;
 ```
 
 - `addScaledVector(direction, step)`: método do `Vector3` que faz `position += direction * step` numa única chamada (em vez de criar um vetor temporário para o produto e depois somar) — avança a esfera `step` unidades na direção em que foi disparada.
@@ -131,6 +131,7 @@ Depois de mover, pergunta ao `CollisionSystem` se essa esfera, na sua nova posi�
 ```
 
 Faz a limpeza completa de um projétil, em três partes:
+
 - `this.scene.remove(projectile.mesh)`: tira o mesh da árvore da cena, para ele parar de ser desenhado.
 - `.geometry.dispose()` / `.material.dispose()`: libera a memória de GPU alocada para a geometria e o material daquele mesh especificamente. Isso é necessário porque cada projétil cria sua **própria** `SphereGeometry`/material novos em `spawnProjectile` (não reaproveita um único material/geometria compartilhados entre todos os projéteis) — sem chamar `dispose()`, remover o mesh da cena só o torna invisível, mas os dados na GPU continuariam alocados indefinidamente (um vazamento de memória que cresceria a cada tiro dado durante a partida).
 - `indexOf` + `splice`: localiza esse projétil específico dentro de `activeProjectiles` e o remove da lista, para ele parar de ser processado nos próximos frames de `update()`.
