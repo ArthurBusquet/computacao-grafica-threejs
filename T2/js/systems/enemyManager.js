@@ -1,0 +1,256 @@
+import * as THREE from 'three';
+import { ENEMY } from '../config.js';
+import { loadObjModel } from './modelLoader.js';
+
+const HIT_POINT = new THREE.Vector3();
+const BAR_PARENT_CORRECTION = new THREE.Quaternion();
+
+// How far ahead (in simulated seconds) the patrol position is sampled a
+// second time, just to find the direction of travel to face the enemy
+// towards - cheap and shape-agnostic, so a new patrol shape never needs
+// its own velocity formula written out by hand.
+const HEADING_LOOKAHEAD = 0.05;
+
+/**
+ * Owns every enemy in the scene: loading (or placeholdering) their models,
+ * their point light and floating HP bar, their idle float/drag animation,
+ * taking damage from the weapon, and fading them out on death.
+ *
+ * Deliberately separate from CollisionSystem: enemies must be hit-testable
+ * by projectiles without blocking the player's own movement (a floating
+ * ghost has no business acting like a wall), so they're never registered
+ * as solids - this class does its own, much simpler, distance-based hit
+ * test instead.
+ */
+export class EnemyManager {
+   /** @param {THREE.Scene} scene */
+   constructor(scene) {
+      this.scene = scene;
+
+      /**
+       * @type {Array<{
+       *   group: THREE.Group, type: string, floats: boolean, baseY: number,
+       *   center: {x: number, z: number}, patrol: object|null, phase: number,
+       *   hp: number, maxHp: number, hitRadius: number,
+       *   fading: boolean, fadeElapsed: number, materials: THREE.Material[],
+       *   light: THREE.PointLight, barGroup: THREE.Group, barFill: THREE.Mesh,
+       * }>}
+       */
+      this.enemies = [];
+      this.elapsed = 0;
+
+      /** Set by main.js: called with the death position so a key can be dropped there. */
+      this.onEnemyDefeated = null;
+
+      for (const spawn of ENEMY.spawns) this._spawn(spawn);
+   }
+
+   _spawn(spawn) {
+      const type = ENEMY.types[spawn.type];
+
+      const group = new THREE.Group();
+      group.position.copy(spawn.position);
+      this.scene.add(group);
+
+      const light = new THREE.PointLight(ENEMY.pointLight.color, ENEMY.pointLight.intensity, ENEMY.pointLight.distance);
+      light.position.y = type.scale * 0.6;
+      group.add(light);
+
+      const enemy = {
+         group,
+         type: spawn.type,
+         floats: type.floats,
+         baseY: spawn.position.y,
+         center: { x: spawn.position.x, z: spawn.position.z },
+         patrol: spawn.patrol || null,
+         phase: Math.random() * Math.PI * 2,
+         hp: type.hitsToKill,
+         maxHp: type.hitsToKill,
+         hitRadius: type.scale * 0.5,
+         fading: false,
+         fadeElapsed: 0,
+         materials: [],
+         light,
+         barGroup: null,
+         barFill: null,
+      };
+
+      this._buildHealthBar(enemy);
+
+      void loadObjModel({
+         objUrl: type.modelPath,
+         mtlUrl: type.materialPath,
+         desiredSize: type.scale,
+         placeholderColor: type.placeholderColor,
+      }).then((model) => {
+         group.add(model);
+         model.traverse((child) => {
+            if (child.isMesh) enemy.materials.push(...(Array.isArray(child.material) ? child.material : [child.material]));
+         });
+      });
+
+      this.enemies.push(enemy);
+   }
+
+   _buildHealthBar(enemy) {
+      const { width, height, yOffset, backgroundColor, fillColor } = ENEMY.hpBar;
+
+      const barGroup = new THREE.Group();
+      barGroup.position.y = yOffset;
+
+      // Ordinary depth testing (the default) so a wall or building between
+      // the camera and the enemy correctly hides the bar, instead of it
+      // drawing on top of everything regardless of what's in the way.
+      const background = new THREE.Mesh(
+         new THREE.PlaneGeometry(width, height),
+         new THREE.MeshBasicMaterial({ color: backgroundColor }),
+      );
+      background.renderOrder = 10;
+
+      // Geometry translated so its pivot sits at its own left edge, then the
+      // mesh is placed at the bar's left edge - scaling fill.scale.x then
+      // shrinks it from the right, keeping the left edge (and the reading
+      // direction of "how much HP is left") fixed. renderOrder (plus the
+      // tiny z offset above) keeps it drawing in front of the background
+      // despite both being at nearly the same depth.
+      const fillGeometry = new THREE.PlaneGeometry(width, height * 0.72);
+      fillGeometry.translate(width / 2, 0, 0.001);
+      const fill = new THREE.Mesh(fillGeometry, new THREE.MeshBasicMaterial({ color: fillColor }));
+      fill.position.x = -width / 2;
+      fill.renderOrder = 11;
+
+      barGroup.add(background, fill);
+      enemy.group.add(barGroup);
+      enemy.barGroup = barGroup;
+      enemy.barFill = fill;
+   }
+
+   /**
+    * Shows or hides every enemy at once - per the assignment, enemies are
+    * only meant to be visible during the night lighting turn. Left for the
+    * day/night system (a different part of this assignment) to call once
+    * it exists; does nothing on its own until something calls it.
+    * @param {boolean} visible
+    */
+   setVisible(visible) {
+      for (const enemy of this.enemies) enemy.group.visible = visible;
+   }
+
+   /**
+    * Returns the closest alive, non-fading enemy within hit range of a
+    * world-space point (a flying projectile's current position), or null.
+    */
+   checkHit(point) {
+      for (const enemy of this.enemies) {
+         if (enemy.fading) continue;
+
+         HIT_POINT.copy(enemy.group.position);
+         HIT_POINT.y += enemy.hitRadius;
+         if (point.distanceTo(HIT_POINT) <= enemy.hitRadius) return enemy;
+      }
+      return null;
+   }
+
+   /**
+    * Horizontal (x, z) position of an enemy's movement pattern at a given
+    * time - a back-and-forth pace along one axis ('line') or a loop around
+    * the spawn point ('circle'). An enemy with no `patrol` just stays put.
+    */
+   _patrolPosition(enemy, time) {
+      if (!enemy.patrol) return enemy.center;
+
+      const angle = time * enemy.patrol.speed + enemy.phase;
+
+      if (enemy.patrol.shape === 'circle') {
+         return {
+            x: enemy.center.x + Math.cos(angle) * enemy.patrol.radius,
+            z: enemy.center.z + Math.sin(angle) * enemy.patrol.radius,
+         };
+      }
+
+      const offset = Math.sin(angle) * enemy.patrol.radius;
+      return {
+         x: enemy.center.x + (enemy.patrol.axis === 'x' ? offset : 0),
+         z: enemy.center.z + (enemy.patrol.axis === 'z' ? offset : 0),
+      };
+   }
+
+   /** Applies one hit of damage; starts the death fade once HP runs out. */
+   damage(enemy) {
+      if (enemy.fading) return;
+
+      enemy.hp -= 1;
+      enemy.barFill.scale.x = Math.max(enemy.hp, 0) / enemy.maxHp;
+
+      if (enemy.hp <= 0) this._startDeath(enemy);
+   }
+
+   _startDeath(enemy) {
+      enemy.fading = true;
+      enemy.group.remove(enemy.light);
+
+      if (this.onEnemyDefeated) this.onEnemyDefeated(enemy.group.position.clone());
+   }
+
+   /** @param {number} delta @param {THREE.Camera} camera used to billboard every HP bar towards it */
+   update(delta, camera) {
+      this.elapsed += delta;
+
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+         const enemy = this.enemies[i];
+
+         if (enemy.fading) {
+            if (this._advanceFade(enemy, delta)) this.enemies.splice(i, 1);
+            continue;
+         }
+
+         this._animateLiving(enemy, camera);
+      }
+   }
+
+   /** Advances a dying enemy's fade; returns true once it's fully gone and should be dropped. */
+   _advanceFade(enemy, delta) {
+      enemy.fadeElapsed += delta;
+      const opacity = Math.max(1 - enemy.fadeElapsed / ENEMY.fadeOutDuration, 0);
+      for (const material of enemy.materials) {
+         material.transparent = true;
+         material.opacity = opacity;
+      }
+
+      if (enemy.fadeElapsed < ENEMY.fadeOutDuration) return false;
+      this.scene.remove(enemy.group);
+      return true;
+   }
+
+   /** Float bob, patrol movement + facing, and HP bar billboarding for a still-alive enemy. */
+   _animateLiving(enemy, camera) {
+      if (enemy.floats) {
+         enemy.group.position.y = enemy.baseY + Math.sin(this.elapsed * ENEMY.float.speed + enemy.phase) * ENEMY.float.amplitude;
+      }
+
+      if (enemy.patrol) {
+         const here = this._patrolPosition(enemy, this.elapsed);
+         enemy.group.position.x = here.x;
+         enemy.group.position.z = here.z;
+
+         // Faces the direction it's currently moving in, found by sampling
+         // the patrol path a moment ahead rather than deriving each shape's
+         // velocity by hand. Assumes the model is authored facing +Z; flip
+         // this (add Math.PI) once the real import's own facing is known,
+         // if it turns out to walk backwards.
+         const ahead = this._patrolPosition(enemy, this.elapsed + HEADING_LOOKAHEAD);
+         const dx = ahead.x - here.x;
+         const dz = ahead.z - here.z;
+         if (Math.abs(dx) > 1e-5 || Math.abs(dz) > 1e-5) enemy.group.rotation.y = Math.atan2(dx, dz);
+      }
+
+      // barGroup's quaternion is local to enemy.group, which now rotates to
+      // face the patrol direction - copying the camera's quaternion
+      // straight in would make the bar inherit that rotation too and no
+      // longer actually face the camera. Cancelling out the parent's own
+      // rotation first keeps the bar's *world* orientation equal to the
+      // camera's regardless of which way the enemy itself is turned.
+      BAR_PARENT_CORRECTION.copy(enemy.group.quaternion).invert();
+      enemy.barGroup.quaternion.copy(camera.quaternion).premultiply(BAR_PARENT_CORRECTION);
+   }
+}

@@ -20,6 +20,10 @@ export const KEY_BINDINGS = {
   moveLeft: ['A', 'left'],
   moveRight: ['D', 'right'],
   toggleOrbitCamera: 'C',
+  // Debug aid so the portal can be tested without hunting down every
+  // enemy first; pressing it again restores whatever the player actually
+  // had collected.
+  toggleDebugKeys: 'K',
 };
 
 /**
@@ -64,17 +68,46 @@ export const PLAYER = {
 
 /** Weapon and projectile tuning for the shooting system. */
 export const WEAPON = {
-  fireCooldown: 0.3,
+  fireCooldown: 0.5,
   projectileSpeed: 40,
-  projectileRadius: 0.1,
+  // Rough hit-test radius for both the flying bolt and the "is this close
+  // enough to count as a hit" check against an enemy - the bolt's actual
+  // geometry (see DART below) is a thin composite shape, too fiddly to
+  // box-test exactly, so this stands in for it.
+  projectileRadius: 0.12,
   maxTravelDistance: 100,
-  gunLength: 0.35,
-  gunRadius: 0.08,
-  // Offset, in the camera's local space, where the gun cylinder sits -
-  // slightly right, below and in front of the eye, like a held weapon.
-  gunOffset: new THREE.Vector3(0.35, -0.3, -0.6),
-  gunColor: 'rgb(90, 85, 85)',
-  projectileColor: 'rgb(255, 60, 60)',
+  // Model dropped in later at T2/models/weapon/crossbow.obj (+ optional
+  // .mtl alongside it) - see js/systems/modelLoader.js. Until then a
+  // placeholder crossbow shape is built from primitives so the weapon and
+  // firing logic can be developed and tested without the asset.
+  crossbowModelPath: 'models/weapon/crossbow.obj',
+  crossbowMaterialPath: 'models/weapon/crossbow.mtl',
+  // Desired size (meters, largest axis) once the model is loaded/normalized.
+  crossbowScale: 0.55,
+  // Offset, in the camera's local space, where the weapon sits - slightly
+  // right, below and in front of the eye, like a held weapon.
+  crossbowOffset: new THREE.Vector3(0.32, -0.32, -0.55),
+  crossbowPlaceholderColor: 'rgb(90, 60, 30)',
+};
+
+/**
+ * The bolt is always modeled in three.js (per the assignment), both as the
+ * flying projectile and as the "loaded" bolt resting visibly on the
+ * crossbow before it's fired. A thin shaft + conical head + fletching fan,
+ * built from primitives in js/systems/dartFactory.js.
+ */
+export const DART = {
+  shaftLength: 0.42,
+  shaftRadius: 0.014,
+  headLength: 0.09,
+  headRadius: 0.028,
+  fletchCount: 3,
+  fletchLength: 0.1,
+  fletchHeight: 0.05,
+  fletchThickness: 0.006,
+  shaftColor: 'rgb(90, 60, 30)',
+  headColor: 'rgb(110, 110, 115)',
+  fletchColor: 'rgb(180, 30, 30)',
 };
 
 /** General world/scene setup values. */
@@ -141,6 +174,126 @@ export const CASTLE = {
   gateTowerWingDepth: 6,
   gateTowerRearWidth: 6,
   gateTowerRearDepth: 6,
+};
+
+/**
+ * Enemies: two imported model types (one that floats, one that drags along
+ * the ground), spread around the castle. Models drop in later at
+ * T2/models/enemies/<file>.obj (+ optional sibling .mtl) - see
+ * js/systems/modelLoader.js for the loading/placeholder logic. Until the
+ * real files exist, a simple placeholder shape stands in so the rest of
+ * the enemy/damage/key-drop logic can be built and tested now.
+ */
+// How far above a surface a floating-type enemy's spawn `y` (its resting/
+// bobbing center) must sit so the vertical bob below never dips back into
+// that surface. Kept outside the ENEMY object so the spawn list below can
+// reference it while building that same object's literal.
+const ENEMY_FLOAT_CLEARANCE = 0.55;
+
+export const ENEMY = {
+  pointLight: {
+    color: 'rgb(150, 190, 255)',
+    // Low intensity by design (per the assignment) - just enough to read as
+    // a distinct colored glow around the enemy, not to light up the area.
+    intensity: 0.6,
+    distance: 7,
+  },
+  hpBar: {
+    width: 1.1,
+    height: 0.14,
+    // Height above the enemy's own base (y = 0 of its model) the bar floats at.
+    yOffset: 2,
+    backgroundColor: 'rgb(35, 35, 35)',
+    fillColor: 'rgb(200, 40, 40)',
+  },
+  fadeOutDuration: 1,
+  float: {
+    amplitude: 0.25,
+    speed: 1.4,
+  },
+  types: {
+    floating: {
+      modelPath: 'models/enemies/floating-ghost.obj',
+      materialPath: 'models/enemies/floating-ghost.mtl',
+      hitsToKill: 3,
+      scale: 1.6,
+      floats: true,
+      placeholderColor: 'rgb(190, 215, 255)',
+    },
+    dragging: {
+      modelPath: 'models/enemies/dragging-monster.obj',
+      materialPath: 'models/enemies/dragging-monster.mtl',
+      hitsToKill: 5,
+      scale: 1.9,
+      floats: false,
+      placeholderColor: 'rgb(110, 190, 120)',
+    },
+  },
+  // Four enemies total, two of each type (per the assignment): one on the
+  // walkable top of a wall, one inside an interior building, two anywhere
+  // else in the courtyard. Positions are in world space; `y` is where the
+  // model's own base (not its center) sits - for the floating type that's
+  // already raised above the local surface (float.amplitude + clearance),
+  // since its vertical bob would otherwise dip back into that surface at
+  // the bottom of the bob.
+  //
+  // `patrol` is the movement pattern each one walks/hovers through:
+  // - 'line' moves back and forth along a single world axis ('x' or 'z'),
+  //   by up to `radius` on either side of the spawn point.
+  // - 'circle' moves on a horizontal circle of `radius` around the spawn
+  //   point.
+  // `speed` is in radians/second of the underlying oscillation. Every
+  // radius below was sized by hand against the castle's actual geometry
+  // (wall-walk width, building interior, nearby towers/buildings) so the
+  // patrol can't carry the enemy into a wall.
+  spawns: [
+    {
+      type: 'floating',
+      position: new THREE.Vector3(
+        8,
+        CASTLE.wallHeight + CASTLE.wallWalkThickness + ENEMY_FLOAT_CLEARANCE,
+        CASTLE.rearZ + CASTLE.wallThickness / 2,
+      ),
+      // Paces along the back wall-walk (only ~1.5 m wide), so it patrols
+      // along the wall's own run (X) and never drifts sideways off it.
+      patrol: { shape: 'line', axis: 'x', radius: 1.5, speed: 0.5 },
+    },
+    {
+      type: 'dragging',
+      position: new THREE.Vector3(-3, 0.2, -16),
+      // Building A's interior spans roughly x:[-7.5, 1.5] - paces across
+      // it, away from the south-wall door.
+      patrol: { shape: 'line', axis: 'x', radius: 2, speed: 0.4 },
+    },
+    {
+      type: 'floating',
+      position: new THREE.Vector3(6, 0.02 + ENEMY_FLOAT_CLEARANCE, 12),
+      // Building B sits at x:[7,15], z:[-2,10] - a small enough circle to
+      // keep clear of its nearest corner.
+      patrol: { shape: 'circle', radius: 1.2, speed: 0.5 },
+    },
+    {
+      type: 'dragging',
+      position: new THREE.Vector3(-13, 0.2, 7),
+      // Open courtyard here, several meters from anything - room for a wider pace.
+      patrol: { shape: 'line', axis: 'z', radius: 2.5, speed: 0.35 },
+    },
+  ],
+};
+
+/**
+ * Keys: dropped by a defeated enemy, picked up by proximity, carried until
+ * spent on the portal pedestals (a later step, outside this system).
+ */
+export const KEY = {
+  radius: 0.22,
+  color: 'rgb(255, 215, 90)',
+  emissiveColor: 'rgb(255, 190, 50)',
+  emissiveIntensity: 0.9,
+  pickupDistance: 1.6,
+  totalCount: 4,
+  bobAmplitude: 0.15,
+  bobSpeed: 2,
 };
 
 /**

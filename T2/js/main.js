@@ -7,8 +7,10 @@ import { WeaponSystem } from './systems/weaponSystem.js';
 import { ProjectileManager } from './systems/projectileManager.js';
 import { CollisionSystem } from './systems/collisionSystem.js';
 import { DoorSystem } from './systems/doorSystem.js';
+import { EnemyManager } from './systems/enemyManager.js';
+import { KeyManager } from './systems/keyManager.js';
 import { buildCastle } from './world/castle.js';
-import { CAMERA, MOUSE_BUTTONS } from './config.js';
+import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS } from './config.js';
 
 /**
  * Entry point of the FPAA prototype. Its only responsibility is to create
@@ -28,16 +30,21 @@ const cameraManager = new CameraManager(renderer.domElement, CAMERA.initialPosit
 scene.add(cameraManager.camera);
 
 const inputManager = new InputManager();
-const projectileManager = new ProjectileManager(scene, collisionSystem);
-const weaponSystem = new WeaponSystem(cameraManager.camera, projectileManager);
 const doorSystem = new DoorSystem();
+const enemyManager = new EnemyManager(scene);
+const keyManager = new KeyManager(scene, collisionSystem);
+const projectileManager = new ProjectileManager(scene, collisionSystem, enemyManager);
+const weaponSystem = new WeaponSystem(cameraManager.camera, projectileManager);
+
+// A key only exists once the enemy that was carrying it is gone.
+enemyManager.onEnemyDefeated = (position) => keyManager.spawnKeyAt(position);
 
 const castle = buildCastle(scene, collisionSystem, doorSystem);
 
 collisionSystem.registerFloor(groundPlane);
 collisionSystem.registerGroup(castle);
 
-weaponSystem.createGunMesh();
+void weaponSystem.createWeaponMesh();
 
 // ---------------------------------------------------------------------------
 // Command instructions: a small persistent GUI panel (InfoBox, from
@@ -51,6 +58,7 @@ instructions.add('Mover: WASD ou setas direcionais');
 instructions.add('Olhar: Mouse');
 instructions.add('Atirar: botao esquerdo ou direito do mouse');
 instructions.add('Camera orbital: tecla C');
+instructions.add('Chaves (debug): tecla K');
 instructions.add('Pressione qualquer tecla ou clique para comecar');
 instructions.show();
 
@@ -64,9 +72,9 @@ window.addEventListener('keydown', () => {
    if (!cameraManager.isLocked) cameraManager.lock();
 });
 
-// The gun (crosshair is hidden purely via CSS, see css/T2.css) only makes
-// sense while actually playing in first-person, not while inspecting the
-// scene from the orbital camera.
+// The weapon (crosshair is hidden purely via CSS, see css/T1.css) only
+// makes sense while actually playing in first-person, not while inspecting
+// the scene from the orbital camera.
 cameraManager.onOrbitModeChange((isOrbitMode) => weaponSystem.setVisible(!isOrbitMode));
 
 // ---------------------------------------------------------------------------
@@ -91,6 +99,17 @@ renderer.domElement.addEventListener('mousedown', (event) => {
 // pop up while playing.
 renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 
+// ---------------------------------------------------------------------------
+// Debug key shortcut: grants every key so the portal can be tested without
+// finding/eliminating every enemy first; pressing it again restores
+// whatever the player had actually collected. Handled the same way as the
+// 'C' orbit toggle (a raw keyup listener) rather than through InputManager's
+// per-frame polling, since this is a discrete toggle, not held movement.
+// ---------------------------------------------------------------------------
+window.addEventListener('keyup', (event) => {
+   if (event.key.toUpperCase() === KEY_BINDINGS.toggleDebugKeys) keyManager.toggleDebugKeys();
+});
+
 // Listen window size changes
 window.addEventListener('resize', () => onWindowResize(cameraManager.getActiveCamera(), renderer));
 
@@ -112,7 +131,10 @@ function render() {
    collisionSystem.update();
 
    cameraManager.update(delta, inputManager);
+   weaponSystem.update();
    projectileManager.update(delta);
+   enemyManager.update(delta, cameraManager.camera);
+   keyManager.update(delta, cameraManager.camera.position);
 
    renderer.render(scene, cameraManager.getActiveCamera());
 }

@@ -1,42 +1,41 @@
-import * as THREE from 'three';
-import { setDefaultMaterial } from '../../../libs/util/util.js';
 import { WEAPON } from '../config.js';
+import { createDartMesh, disposeDartMesh, orientDartToDirection } from './dartFactory.js';
 
 /**
- * ProjectileManager owns the pool of active "shot" spheres: spawning them,
- * advancing them every frame, and removing them once they either collide
- * with the world (delegated to CollisionSystem) or exceed
+ * ProjectileManager owns the pool of active flying bolts: spawning them,
+ * advancing them every frame, and removing them once they either hit an
+ * enemy, collide with the world (delegated to CollisionSystem), or exceed
  * WEAPON.maxTravelDistance without hitting anything.
  *
- * Wall/floor collision detection itself belongs to CollisionSystem (a
- * separate development step); this manager only asks it, every frame,
- * whether a given projectile should be considered "hit" and removed.
+ * Enemy hits are checked first and take priority over wall/floor hits -
+ * both are delegated to the systems that actually own that logic
+ * (EnemyManager / CollisionSystem), this manager only asks them, every
+ * frame, whether a given projectile should be considered "hit" and removed.
  */
 export class ProjectileManager {
    /**
     * @param {THREE.Scene} scene
     * @param {import('./collisionSystem.js').CollisionSystem} collisionSystem used to detect wall/floor hits
+    * @param {import('./enemyManager.js').EnemyManager} [enemyManager] used to detect/apply enemy hits
     */
-   constructor(scene, collisionSystem) {
+   constructor(scene, collisionSystem, enemyManager) {
       this.scene = scene;
       this.collisionSystem = collisionSystem;
-      /** @type {Array<{mesh: THREE.Mesh, direction: THREE.Vector3, travelDistance: number}>} */
+      this.enemyManager = enemyManager;
+      /** @type {Array<{mesh: THREE.Object3D, direction: THREE.Vector3, travelDistance: number}>} */
       this.activeProjectiles = [];
    }
 
    /**
-    * Spawns a new projectile sphere at `origin` traveling towards
-    * `direction`, coming out of the weapon's cylinder as required by the
-    * assignment.
+    * Spawns a new bolt at `origin` traveling towards `direction`, coming
+    * out of the crossbow's muzzle.
     * @param {THREE.Vector3} origin muzzle position, in world space
     * @param {THREE.Vector3} direction normalized direction vector
     */
    spawnProjectile(origin, direction) {
-      const geometry = new THREE.SphereGeometry(WEAPON.projectileRadius, 12, 12);
-      const material = setDefaultMaterial(WEAPON.projectileColor);
-
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = createDartMesh();
       mesh.position.copy(origin);
+      orientDartToDirection(mesh, direction);
       this.scene.add(mesh);
 
       this.activeProjectiles.push({
@@ -47,8 +46,9 @@ export class ProjectileManager {
    }
 
    /**
-    * Advances every active projectile and removes the ones that collided
-    * with the world or traveled past WEAPON.maxTravelDistance.
+    * Advances every active projectile and removes the ones that hit an
+    * enemy, collided with the world, or traveled past
+    * WEAPON.maxTravelDistance.
     * @param {number} delta seconds elapsed since the previous frame
     */
    update(delta) {
@@ -60,6 +60,13 @@ export class ProjectileManager {
 
          projectile.mesh.position.addScaledVector(projectile.direction, step);
          projectile.travelDistance += step;
+
+         const hitEnemy = this.enemyManager ? this.enemyManager.checkHit(projectile.mesh.position) : null;
+         if (hitEnemy) {
+            this.enemyManager.damage(hitEnemy);
+            this.removeProjectile(projectile);
+            continue;
+         }
 
          const hitSomething = this.collisionSystem.checkProjectileCollision(projectile.mesh);
          const exceededRange = projectile.travelDistance >= WEAPON.maxTravelDistance;
@@ -73,12 +80,11 @@ export class ProjectileManager {
    /**
     * Disposes of a projectile's resources and removes it from the scene
     * and from this.activeProjectiles.
-    * @param {{mesh: THREE.Mesh}} projectile
+    * @param {{mesh: THREE.Object3D}} projectile
     */
    removeProjectile(projectile) {
       this.scene.remove(projectile.mesh);
-      projectile.mesh.geometry.dispose();
-      projectile.mesh.material.dispose();
+      disposeDartMesh(projectile.mesh);
 
       const index = this.activeProjectiles.indexOf(projectile);
       if (index !== -1) this.activeProjectiles.splice(index, 1);

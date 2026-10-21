@@ -258,4 +258,38 @@ export class CollisionSystem {
       }
       return false;
    }
+
+   // ------------------------------------------------------------------
+   // Dropped-item placement
+   // ------------------------------------------------------------------
+
+   /**
+    * Height of the highest registered surface directly below (x, z), at or
+    * below `maxY` - used to rest a dropped item (e.g. a key) on whatever
+    * floor, wall-walk or roof is actually there, instead of wherever it
+    * happened to be when dropped (which could be mid-air, or - for an
+    * enemy patrolling close to one - inside a wall). Unlike
+    * _findSupportY(), this isn't limited to PLAYER.stepHeight above
+    * anything: it's a plain "what's the nearest surface below this point"
+    * query, not a walking-support one.
+    * @param {number} x
+    * @param {number} z
+    * @param {number} [maxY] ignores any surface above this height
+    * @returns {number|null}
+    */
+   findGroundY(x, z, maxY = Infinity) {
+      let groundY = null;
+
+      for (let i = 0; i < this.solids.length; i++) {
+         const box = this.solids[i].box;
+
+         if (box.max.y > maxY) continue;
+         if (x < box.min.x || x > box.max.x) continue;
+         if (z < box.min.z || z > box.max.z) continue;
+
+         if (groundY === null || box.max.y > groundY) groundY = box.max.y;
+      }
+
+      return groundY;
+   }
 }
