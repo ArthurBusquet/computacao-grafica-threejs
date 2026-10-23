@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { setDefaultMaterial } from '../../../libs/util/util.js';
 import { WEAPON } from '../config.js';
-import { loadObjModel } from './modelLoader.js';
 import { createDartMesh } from './dartFactory.js';
 
 const MUZZLE_WORLD_POSITION = new THREE.Vector3();
@@ -9,8 +8,8 @@ const FIRE_DIRECTION = new THREE.Vector3();
 
 /**
  * WeaponSystem owns the visual representation of the equipped weapon - a
- * medieval crossbow - and is the single entry point the rest of the game
- * calls to request a shot.
+ * medieval crossbow, built from primitives (no imported model) - and is
+ * the single entry point the rest of the game calls to request a shot.
  *
  * The crossbow is attached as a child of the camera, at the bottom of the
  * viewport, so it moves together with the player's look direction and
@@ -36,26 +35,16 @@ export class WeaponSystem {
    }
 
    /**
-    * Creates the crossbow (loaded from T2/models/weapon/crossbow.obj once
-    * that file exists, a primitive placeholder until then - see
-    * modelLoader.js) and the bolt resting visibly on it, and attaches both
+    * Creates the crossbow (a simple shape built from primitives - no
+    * imported model) and the bolt resting visibly on it, and attaches both
     * to the bottom of the camera's view.
-    * @returns {Promise<void>} resolves once the (real or placeholder) model is attached
     */
-   async createWeaponMesh() {
+   createWeaponMesh() {
       this.weaponGroup = new THREE.Group();
       this.weaponGroup.position.copy(WEAPON.crossbowOffset);
       this.camera.add(this.weaponGroup);
 
-      const crossbow = await loadObjModel({
-         objUrl: WEAPON.crossbowModelPath,
-         mtlUrl: WEAPON.crossbowMaterialPath,
-         desiredSize: WEAPON.crossbowScale,
-         placeholderBuilder: buildCrossbowPlaceholder,
-      });
-      // The placeholder is authored pointing down -Z already; once the real
-      // model is dropped in, adjust this rotation if it appears backwards.
-      this.weaponGroup.add(crossbow);
+      this.weaponGroup.add(buildCrossbow());
 
       // Scaled down relative to the flying bolt (same createDartMesh()):
       // resting this close to the camera, a "real" sized bolt reads as
@@ -104,18 +93,51 @@ export class WeaponSystem {
    }
 }
 
-/** A recognizable crossbow silhouette from primitives, used until the real model is dropped in. */
-function buildCrossbowPlaceholder() {
+/** A simple crossbow silhouette, built entirely from primitives. */
+function buildCrossbow() {
    const group = new THREE.Group();
-   const bodyMaterial = setDefaultMaterial(WEAPON.crossbowPlaceholderColor);
+   const bodyMaterial = setDefaultMaterial(WEAPON.crossbowColor);
    const barMaterial = setDefaultMaterial('rgb(70, 70, 75)');
 
    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.5), bodyMaterial);
    group.add(stock);
 
-   const bow = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.03), barMaterial);
-   bow.position.z = -0.2;
+   const bowHalfWidth = 0.23;
+   const bowZ = -0.2;
+   const bow = new THREE.Mesh(new THREE.BoxGeometry(bowHalfWidth * 2, 0.03, 0.03), barMaterial);
+   bow.position.z = bowZ;
    group.add(bow);
 
+   const nockPoint = new THREE.Vector3(0, 0.005, 0.035);
+   group.add(buildBowstring(bowHalfWidth, bowZ, nockPoint));
+
    return group;
+}
+
+/** The two string segments - one bow tip to the nock point, and back out to the other tip. */
+function buildBowstring(bowHalfWidth, bowZ, nockPoint) {
+   const material = setDefaultMaterial('rgb(225, 220, 200)');
+   const group = new THREE.Group();
+
+   const leftTip = new THREE.Vector3(-bowHalfWidth, 0, bowZ);
+   const rightTip = new THREE.Vector3(bowHalfWidth, 0, bowZ);
+
+   group.add(buildStringSegment(leftTip, nockPoint, material));
+   group.add(buildStringSegment(rightTip, nockPoint, material));
+
+   return group;
+}
+
+/** A thin cylinder stretched and oriented from `from` to `to`. */
+function buildStringSegment(from, to, material) {
+   const direction = new THREE.Vector3().subVectors(to, from);
+   const length = direction.length();
+
+   const geometry = new THREE.CylinderGeometry(0.0035, 0.0035, length, 6);
+   const segment = new THREE.Mesh(geometry, material);
+
+   segment.position.copy(from).addScaledVector(direction, 0.5);
+   segment.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+
+   return segment;
 }

@@ -39,12 +39,15 @@ const weaponSystem = new WeaponSystem(cameraManager.camera, projectileManager);
 // A key only exists once the enemy that was carrying it is gone.
 enemyManager.onEnemyDefeated = (position) => keyManager.spawnKeyAt(position);
 
+// Enemies physically block the player, the same way walls do.
+cameraManager.setEnemyManager(enemyManager);
+
 const castle = buildCastle(scene, collisionSystem, doorSystem);
 
 collisionSystem.registerFloor(groundPlane);
 collisionSystem.registerGroup(castle);
 
-void weaponSystem.createWeaponMesh();
+weaponSystem.createWeaponMesh();
 
 // ---------------------------------------------------------------------------
 // Command instructions: a small persistent GUI panel (InfoBox, from

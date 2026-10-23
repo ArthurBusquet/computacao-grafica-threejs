@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { ENEMY } from '../config.js';
+import { ENEMY, PLAYER } from '../config.js';
 import { loadObjModel } from './modelLoader.js';
 
 const HIT_POINT = new THREE.Vector3();
 const BAR_PARENT_CORRECTION = new THREE.Quaternion();
+const ENEMY_ALLOWED_MOVEMENT = new THREE.Vector3();
 
 // How far ahead (in simulated seconds) the patrol position is sampled a
 // second time, just to find the direction of travel to face the enemy
@@ -60,6 +61,7 @@ export class EnemyManager {
          group,
          type: spawn.type,
          floats: type.floats,
+         facingOffset: type.facingOffset || 0,
          baseY: spawn.position.y,
          center: { x: spawn.position.x, z: spawn.position.z },
          patrol: spawn.patrol || null,
@@ -81,11 +83,17 @@ export class EnemyManager {
          objUrl: type.modelPath,
          mtlUrl: type.materialPath,
          desiredSize: type.scale,
-         placeholderColor: type.placeholderColor,
+         placeholderColor: type.color,
       }).then((model) => {
          group.add(model);
          model.traverse((child) => {
-            if (child.isMesh) enemy.materials.push(...(Array.isArray(child.material) ? child.material : [child.material]));
+            if (!child.isMesh) return;
+            const materials = Array.isArray(child.material) ? child.material : [child.material];
+            // Painted this type's color regardless of whatever the model (or
+            // its placeholder) came in with, per the assignment: the
+            // crawling enemy always green, the ghost always purple.
+            for (const material of materials) material.color.set(type.color);
+            enemy.materials.push(...materials);
          });
       });
 
@@ -152,6 +160,51 @@ export class EnemyManager {
    }
 
    /**
+    * Resolves the player's intended movement against every alive enemy,
+    * the same per-axis sliding CollisionSystem already does against walls
+    * (resolvePlayerMovement there): each enemy blocks like a simple
+    * horizontal circle, radius = its own hitRadius plus the player's own
+    * PLAYER.radius. Meant to run as a second pass on whatever movement the
+    * walls already allowed, so the player can still slide along a wall
+    * while also being blocked by an enemy standing in the way.
+    * @param {THREE.Vector3} playerPosition
+    * @param {THREE.Vector3} desiredMovement movement already allowed by CollisionSystem
+    * @returns {THREE.Vector3} movement actually allowed
+    */
+   resolvePlayerMovement(playerPosition, desiredMovement) {
+      ENEMY_ALLOWED_MOVEMENT.set(0, 0, 0);
+
+      if (desiredMovement.x !== 0 && !this._blocksPlayerAt(playerPosition, desiredMovement.x, 0)) {
+         ENEMY_ALLOWED_MOVEMENT.x = desiredMovement.x;
+      }
+
+      if (
+         desiredMovement.z !== 0 &&
+         !this._blocksPlayerAt(playerPosition, ENEMY_ALLOWED_MOVEMENT.x, desiredMovement.z)
+      ) {
+         ENEMY_ALLOWED_MOVEMENT.z = desiredMovement.z;
+      }
+
+      return ENEMY_ALLOWED_MOVEMENT;
+   }
+
+   /** True if the player, offset by (offsetX, offsetZ), would overlap an alive enemy. */
+   _blocksPlayerAt(playerPosition, offsetX, offsetZ) {
+      const x = playerPosition.x + offsetX;
+      const z = playerPosition.z + offsetZ;
+
+      for (const enemy of this.enemies) {
+         if (enemy.fading) continue;
+
+         const dx = x - enemy.group.position.x;
+         const dz = z - enemy.group.position.z;
+         const minDistance = enemy.hitRadius + PLAYER.radius;
+         if (dx * dx + dz * dz < minDistance * minDistance) return true;
+      }
+      return false;
+   }
+
+   /**
     * Horizontal (x, z) position of an enemy's movement pattern at a given
     * time - a back-and-forth pace along one axis ('line') or a loop around
     * the spawn point ('circle'). An enemy with no `patrol` just stays put.
@@ -173,6 +226,20 @@ export class EnemyManager {
          x: enemy.center.x + (enemy.patrol.axis === 'x' ? offset : 0),
          z: enemy.center.z + (enemy.patrol.axis === 'z' ? offset : 0),
       };
+   }
+
+   /**
+    * Rotates an enemy towards `targetAngle` at most ENEMY.turnRate
+    * radians/second, instead of snapping straight to it - without this, a
+    * 'line' patrol reversing direction mid-sweep flips its facing 180
+    * degrees in a single frame, which reads as an instant spin rather than
+    * an actual turn.
+    */
+   _turnToward(enemy, targetAngle, delta) {
+      const current = enemy.group.rotation.y;
+      const diff = Math.atan2(Math.sin(targetAngle - current), Math.cos(targetAngle - current));
+      const maxStep = ENEMY.turnRate * delta;
+      enemy.group.rotation.y = current + Math.max(-maxStep, Math.min(maxStep, diff));
    }
 
    /** Applies one hit of damage; starts the death fade once HP runs out. */
@@ -204,7 +271,7 @@ export class EnemyManager {
             continue;
          }
 
-         this._animateLiving(enemy, camera);
+         this._animateLiving(enemy, camera, delta);
       }
    }
 
@@ -223,7 +290,7 @@ export class EnemyManager {
    }
 
    /** Float bob, patrol movement + facing, and HP bar billboarding for a still-alive enemy. */
-   _animateLiving(enemy, camera) {
+   _animateLiving(enemy, camera, delta) {
       if (enemy.floats) {
          enemy.group.position.y = enemy.baseY + Math.sin(this.elapsed * ENEMY.float.speed + enemy.phase) * ENEMY.float.amplitude;
       }
@@ -235,13 +302,15 @@ export class EnemyManager {
 
          // Faces the direction it's currently moving in, found by sampling
          // the patrol path a moment ahead rather than deriving each shape's
-         // velocity by hand. Assumes the model is authored facing +Z; flip
-         // this (add Math.PI) once the real import's own facing is known,
-         // if it turns out to walk backwards.
+         // velocity by hand. `facingOffset` corrects for whichever way the
+         // imported model itself was authored facing (the base formula
+         // assumes +Z).
          const ahead = this._patrolPosition(enemy, this.elapsed + HEADING_LOOKAHEAD);
          const dx = ahead.x - here.x;
          const dz = ahead.z - here.z;
-         if (Math.abs(dx) > 1e-5 || Math.abs(dz) > 1e-5) enemy.group.rotation.y = Math.atan2(dx, dz);
+         if (Math.abs(dx) > 1e-5 || Math.abs(dz) > 1e-5) {
+            this._turnToward(enemy, Math.atan2(dx, dz) + enemy.facingOffset, delta);
+         }
       }
 
       // barGroup's quaternion is local to enemy.group, which now rotates to

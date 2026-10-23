@@ -28,6 +28,8 @@ export class CameraManager {
    constructor(domElement, initialPosition = CAMERA.initialPosition, collisionSystem = null) {
       this.domElement = domElement;
       this.collisionSystem = collisionSystem;
+      /** @type {import('./enemyManager.js').EnemyManager|null} set via setEnemyManager() once that system exists */
+      this.enemyManager = null;
 
       this.previousPosition = new THREE.Vector3();
       this.desiredMovement = new THREE.Vector3();
@@ -81,6 +83,16 @@ export class CameraManager {
    /** Returns the camera currently used for rendering (same instance in both modes). */
    getActiveCamera() {
       return this.camera;
+   }
+
+   /**
+    * Wires in the enemy system so the player also collides with enemies,
+    * not just walls. Optional and settable after construction, since
+    * EnemyManager is created after CameraManager in main.js.
+    * @param {import('./enemyManager.js').EnemyManager} enemyManager
+    */
+   setEnemyManager(enemyManager) {
+      this.enemyManager = enemyManager;
    }
 
    /** True while the pointer is currently locked (first-person controls active). */
@@ -190,9 +202,15 @@ export class CameraManager {
       if (this.collisionSystem) {
          this.desiredMovement.subVectors(this.camera.position, this.previousPosition);
          this.camera.position.copy(this.previousPosition);
-         this.camera.position.add(
-            this.collisionSystem.resolvePlayerMovement(this.camera, this.desiredMovement),
-         );
+
+         let allowedMovement = this.collisionSystem.resolvePlayerMovement(this.camera, this.desiredMovement);
+         // Second pass, same per-axis sliding, against enemies - so the
+         // player can still slide along whatever a wall already allowed
+         // while also being blocked by an enemy standing in the way.
+         if (this.enemyManager) {
+            allowedMovement = this.enemyManager.resolvePlayerMovement(this.camera.position, allowedMovement);
+         }
+         this.camera.position.add(allowedMovement);
 
          this.collisionSystem.resolveFalling(this.camera, delta);
       }

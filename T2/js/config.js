@@ -76,18 +76,14 @@ export const WEAPON = {
   // box-test exactly, so this stands in for it.
   projectileRadius: 0.12,
   maxTravelDistance: 100,
-  // Model dropped in later at T2/models/weapon/crossbow.obj (+ optional
-  // .mtl alongside it) - see js/systems/modelLoader.js. Until then a
-  // placeholder crossbow shape is built from primitives so the weapon and
-  // firing logic can be developed and tested without the asset.
-  crossbowModelPath: 'models/weapon/crossbow.obj',
-  crossbowMaterialPath: 'models/weapon/crossbow.mtl',
-  // Desired size (meters, largest axis) once the model is loaded/normalized.
+  // The crossbow is a simple shape built entirely from primitives (no
+  // imported model) - see buildCrossbow() in weaponSystem.js. This is its
+  // rough overall size (meters), used to position the bolt resting on it.
   crossbowScale: 0.55,
   // Offset, in the camera's local space, where the weapon sits - slightly
   // right, below and in front of the eye, like a held weapon.
   crossbowOffset: new THREE.Vector3(0.32, -0.32, -0.55),
-  crossbowPlaceholderColor: 'rgb(90, 60, 30)',
+  crossbowColor: 'rgb(90, 60, 30)',
 };
 
 /**
@@ -211,6 +207,11 @@ export const ENEMY = {
     amplitude: 0.25,
     speed: 1.4,
   },
+  // Max turn speed (radians/second) when rotating to face the patrol
+  // direction - without a cap, reversing direction mid-patrol (the 'line'
+  // shape) snaps the facing 180 degrees in a single frame, which reads as
+  // an unnatural instant spin rather than an actual turn.
+  turnRate: Math.PI * 1.5,
   types: {
     floating: {
       modelPath: 'models/enemies/floating-ghost.obj',
@@ -218,7 +219,15 @@ export const ENEMY = {
       hitsToKill: 3,
       scale: 1.6,
       floats: true,
-      placeholderColor: 'rgb(190, 215, 255)',
+      // Applied to every material the model comes with (and to the
+      // placeholder shape, if that's what ends up being used) so the
+      // ghost always reads as purple regardless of its own texture/color.
+      color: 'rgb(150, 70, 190)',
+      // Extra rotation added on top of the computed heading, to correct
+      // for whichever way the imported model itself was authored facing.
+      // This model's front turned out to be authored facing -Z, the
+      // opposite of the assumed default - without this it walks backwards.
+      facingOffset: Math.PI,
     },
     dragging: {
       modelPath: 'models/enemies/dragging-monster.obj',
@@ -226,7 +235,10 @@ export const ENEMY = {
       hitsToKill: 5,
       scale: 1.9,
       floats: false,
-      placeholderColor: 'rgb(110, 190, 120)',
+      color: 'rgb(60, 170, 80)',
+      // This model's front turned out to be authored facing -Z, the
+      // opposite of the assumed default - without this it walks backwards.
+      facingOffset: Math.PI,
     },
   },
   // Four enemies total, two of each type (per the assignment): one on the
@@ -268,9 +280,13 @@ export const ENEMY = {
     {
       type: 'floating',
       position: new THREE.Vector3(6, 0.02 + ENEMY_FLOAT_CLEARANCE, 12),
-      // Building B sits at x:[7,15], z:[-2,10] - a small enough circle to
-      // keep clear of its nearest corner.
-      patrol: { shape: 'circle', radius: 1.2, speed: 0.5 },
+      // A 'circle' patrol means continuously rotating for as long as it's
+      // moving (it must keep re-aiming at the ever-changing tangent of the
+      // curve) - even slowed down, that reads as never stopping, not as
+      // patrolling a loop. 'line' only turns at the two ends of the sweep,
+      // same as the other three enemies. Building B sits at x:[7,15],
+      // z:[-2,10] - paces along Z, away from its nearest edge.
+      patrol: { shape: 'line', axis: 'z', radius: 1.2, speed: 0.4 },
     },
     {
       type: 'dragging',
