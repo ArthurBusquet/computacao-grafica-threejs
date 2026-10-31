@@ -9,6 +9,8 @@ import { CollisionSystem } from './systems/collisionSystem.js';
 import { DoorSystem } from './systems/doorSystem.js';
 import { EnemyManager } from './systems/enemyManager.js';
 import { KeyManager } from './systems/keyManager.js';
+import { PortalSystem } from './systems/portalSystem.js';
+import { DayNightSystem } from './systems/dayNightSystem.js';
 import { buildCastle } from './world/castle.js';
 import { buildEnvironment, rescuePlayerFromMoat } from './world/environment.js';
 import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS } from './config.js';
@@ -33,6 +35,7 @@ scene.add(cameraManager.camera);
 const inputManager = new InputManager();
 const doorSystem = new DoorSystem();
 const enemyManager = new EnemyManager(scene);
+const dayNightSystem = new DayNightSystem(scene, enemyManager);
 const keyManager = new KeyManager(scene, collisionSystem);
 const projectileManager = new ProjectileManager(scene, collisionSystem, enemyManager);
 const weaponSystem = new WeaponSystem(cameraManager.camera, projectileManager);
@@ -45,6 +48,7 @@ cameraManager.setEnemyManager(enemyManager);
 
 const castle = buildCastle(scene, collisionSystem, doorSystem);
 const environment = buildEnvironment(scene, groundPlane);
+const portalSystem = new PortalSystem(castle);
 
 collisionSystem.registerFloor(groundPlane);
 collisionSystem.registerGroup(castle);
@@ -65,6 +69,8 @@ instructions.add('Olhar: Mouse');
 instructions.add('Atirar: botao esquerdo ou direito do mouse');
 instructions.add('Camera orbital: tecla C');
 instructions.add('Chaves (debug): tecla K');
+instructions.add('Dia/noite: tecla H (10:00 e 18:00)');
+instructions.add('Portal: aproxime uma chave de cada pedestal');
 instructions.add('Pressione qualquer tecla ou clique para comecar');
 instructions.show();
 
@@ -113,7 +119,9 @@ renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefa
 // per-frame polling, since this is a discrete toggle, not held movement.
 // ---------------------------------------------------------------------------
 window.addEventListener('keyup', (event) => {
-   if (event.key.toUpperCase() === KEY_BINDINGS.toggleDebugKeys) keyManager.toggleDebugKeys();
+   const key = event.key.toUpperCase();
+   if (key === KEY_BINDINGS.toggleDebugKeys) keyManager.toggleDebugKeys();
+   if (key === KEY_BINDINGS.toggleDayNight) dayNightSystem.toggle();
 });
 
 // Listen window size changes
@@ -142,6 +150,8 @@ function render() {
    projectileManager.update(delta);
    enemyManager.update(delta, cameraManager.camera);
    keyManager.update(delta, cameraManager.camera.position);
+   portalSystem.update(delta, cameraManager.camera.position, keyManager);
+   dayNightSystem.update(delta);
 
    renderer.render(scene, cameraManager.getActiveCamera());
 }

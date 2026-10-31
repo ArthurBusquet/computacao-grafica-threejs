@@ -24,6 +24,9 @@ export const KEY_BINDINGS = {
   // enemy first; pressing it again restores whatever the player actually
   // had collected.
   toggleDebugKeys: 'K',
+  // Assignment shortcut: swaps 10:00 (sun) and 18:00 (moon). The switch is
+  // animated as a time-lapse, not a cut - see DayNightSystem.
+  toggleDayNight: 'H',
 };
 
 /**
@@ -386,18 +389,89 @@ export const ENEMY = {
 };
 
 /**
- * Keys: dropped by a defeated enemy, picked up by proximity, carried until
- * spent on the portal pedestals (a later step, outside this system).
+ * Keys: dropped by a defeated enemy, picked up by proximity, then spent one
+ * at a time on the portal pedestals. Each sphere has its own color so the
+ * four can be told apart; that same color is reused for the pedestal
+ * outline and the point light once the key is set down.
  */
 export const KEY = {
   radius: 0.22,
-  color: 'rgb(255, 215, 90)',
-  emissiveColor: 'rgb(255, 190, 50)',
   emissiveIntensity: 0.9,
   pickupDistance: 1.6,
   totalCount: 4,
   bobAmplitude: 0.15,
   bobSpeed: 2,
+  colors: [
+    { color: 'rgb(255, 64, 64)', emissive: 'rgb(255, 40, 40)' },
+    { color: 'rgb(64, 140, 255)', emissive: 'rgb(40, 110, 255)' },
+    { color: 'rgb(64, 220, 110)', emissive: 'rgb(30, 190, 70)' },
+    { color: 'rgb(255, 196, 48)', emissive: 'rgb(255, 160, 20)' },
+  ],
+};
+
+/**
+ * Portal inside the courtyard: a circular floor hatch with four pedestals
+ * around it. Each pedestal is a box with a right-triangular wedge on top;
+ * the key hovers above that wedge's hypotenuse. All four keys open the hatch.
+ */
+export const PORTAL = {
+  // Open stretch of courtyard, clear of both interior buildings and the
+  // wall-walk stair (which climbs +Z along the west wall from the rear).
+  position: new THREE.Vector3(-6, 0, 10),
+  hatchRadius: 1.15,
+  // Distance from the hatch center to each pedestal's center.
+  pedestalDistance: 2.55,
+  // How close the player must walk (horizontal) to set a carried key down.
+  approachDistance: 1.75,
+  baseWidth: 0.72,
+  baseHeight: 1.2,
+  baseDepth: 0.58,
+  wedgeRise: 0.75,
+  // Extra gap, along the slope normal, between the hypotenuse and the
+  // sphere's surface - the key floats above the slope, it does not rest on it.
+  keyClearance: 0.22,
+  openDuration: 2.2,
+  // Point light each placed key turns on. Colored copies of the sphere.
+  placedLightIntensity: 2.4,
+  placedLightDistance: 7,
+};
+
+/**
+ * 10:00 sun and 18:00 moon. Elevations stay high enough that shadows are
+ * not extremely long, per the assignment. The fill light sits roughly
+ * opposite the main one and never casts shadows.
+ */
+export const LIGHTING = {
+  transitionDuration: 4,
+  shadowMapSize: 2048,
+  shadowExtent: 60,
+  day: {
+    // Azimuth 0 is +X. ~50° puts the 10:00 sun in front of the gate (the
+    // +Z approach) and a little to the east, so the entrance is lit and
+    // shadows fall back into the courtyard instead of across the facade.
+    elevation: 58,
+    azimuth: 52,
+    sunColor: 'rgb(255, 236, 210)',
+    sunIntensity: 2.8,
+    skyColor: 'rgb(135, 206, 235)',
+    hemiSky: 'rgb(198, 220, 255)',
+    hemiGround: 'rgb(140, 120, 95)',
+    hemiIntensity: 0.85,
+    fillColor: 'rgb(210, 220, 255)',
+    fillIntensity: 0.55,
+  },
+  night: {
+    elevation: 36,
+    azimuth: 228,
+    sunColor: 'rgb(170, 195, 255)',
+    sunIntensity: 0.55,
+    skyColor: 'rgb(8, 12, 28)',
+    hemiSky: 'rgb(40, 55, 100)',
+    hemiGround: 'rgb(12, 14, 22)',
+    hemiIntensity: 0.28,
+    fillColor: 'rgb(110, 130, 180)',
+    fillIntensity: 0.14,
+  },
 };
 
 /**
