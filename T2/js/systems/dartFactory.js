@@ -44,6 +44,12 @@ export function createDartMesh() {
       dart.add(finGroup);
    }
 
+   dart.traverse((child) => {
+      if (!child.isMesh) return;
+      child.castShadow = true;
+      child.receiveShadow = true;
+   });
+
    return dart;
 }
 

@@ -39,6 +39,9 @@ export class EnemyManager {
        */
       this.enemies = [];
       this.elapsed = 0;
+      // 0 = day (hidden), 1 = night (fully shown). The assignment only
+      // shows enemies during the night turn.
+      this.nightFactor = 0;
 
       /** Set by main.js: called with the death position so a key can be dropped there. */
       this.onEnemyDefeated = null;
@@ -95,9 +98,11 @@ export class EnemyManager {
             for (const material of materials) material.color.set(type.color);
             enemy.materials.push(...materials);
          });
+         this._applyOpacity(enemy);
       });
 
       this.enemies.push(enemy);
+      this._applyOpacity(enemy);
    }
 
    _buildHealthBar(enemy) {
@@ -114,6 +119,8 @@ export class EnemyManager {
          new THREE.MeshBasicMaterial({ color: backgroundColor }),
       );
       background.renderOrder = 10;
+      background.castShadow = false;
+      background.receiveShadow = false;
 
       // Geometry translated so its pivot sits at its own left edge, then the
       // mesh is placed at the bar's left edge - scaling fill.scale.x then
@@ -126,6 +133,8 @@ export class EnemyManager {
       const fill = new THREE.Mesh(fillGeometry, new THREE.MeshBasicMaterial({ color: fillColor }));
       fill.position.x = -width / 2;
       fill.renderOrder = 11;
+      fill.castShadow = false;
+      fill.receiveShadow = false;
 
       barGroup.add(background, fill);
       enemy.group.add(barGroup);
@@ -134,14 +143,47 @@ export class EnemyManager {
    }
 
    /**
-    * Shows or hides every enemy at once - per the assignment, enemies are
-    * only meant to be visible during the night lighting turn. Left for the
-    * day/night system (a different part of this assignment) to call once
-    * it exists; does nothing on its own until something calls it.
+    * Hard show/hide. Prefer setNightFactor for the day/night lapse, which
+    * fades them instead of popping.
     * @param {boolean} visible
     */
    setVisible(visible) {
-      for (const enemy of this.enemies) enemy.group.visible = visible;
+      this.setNightFactor(visible ? 1 : 0);
+   }
+
+   /**
+    * How present enemies are this frame. 0 hides them completely (day);
+    * 1 is the night turn. Values in between fade the body, the HP bar and
+    * the point light together, so they appear as the sky darkens.
+    * @param {number} factor
+    */
+   setNightFactor(factor) {
+      this.nightFactor = Math.min(1, Math.max(0, factor));
+      for (const enemy of this.enemies) this._applyOpacity(enemy);
+   }
+
+   /** @param {object} enemy */
+   _displayedOpacity(enemy) {
+      const death = enemy.fading ? Math.max(1 - enemy.fadeElapsed / ENEMY.fadeOutDuration, 0) : 1;
+      return death * this.nightFactor;
+   }
+
+   /** @param {object} enemy */
+   _applyOpacity(enemy) {
+      const opacity = this._displayedOpacity(enemy);
+      enemy.group.visible = opacity > 0.02;
+      enemy.light.intensity = ENEMY.pointLight.intensity * opacity;
+
+      for (const material of enemy.materials) {
+         material.transparent = opacity < 0.99;
+         material.opacity = opacity;
+      }
+
+      enemy.barGroup.traverse((child) => {
+         if (!child.isMesh) return;
+         child.material.transparent = opacity < 0.99;
+         child.material.opacity = opacity;
+      });
    }
 
    /**
@@ -149,6 +191,8 @@ export class EnemyManager {
     * world-space point (a flying projectile's current position), or null.
     */
    checkHit(point) {
+      if (this.nightFactor < 0.5) return null;
+
       for (const enemy of this.enemies) {
          if (enemy.fading) continue;
 
@@ -192,6 +236,8 @@ export class EnemyManager {
    _blocksPlayerAt(playerPosition, offsetX, offsetZ) {
       const x = playerPosition.x + offsetX;
       const z = playerPosition.z + offsetZ;
+
+      if (this.nightFactor < 0.5) return false;
 
       for (const enemy of this.enemies) {
          if (enemy.fading) continue;
@@ -278,11 +324,7 @@ export class EnemyManager {
    /** Advances a dying enemy's fade; returns true once it's fully gone and should be dropped. */
    _advanceFade(enemy, delta) {
       enemy.fadeElapsed += delta;
-      const opacity = Math.max(1 - enemy.fadeElapsed / ENEMY.fadeOutDuration, 0);
-      for (const material of enemy.materials) {
-         material.transparent = true;
-         material.opacity = opacity;
-      }
+      this._applyOpacity(enemy);
 
       if (enemy.fadeElapsed < ENEMY.fadeOutDuration) return false;
       this.scene.remove(enemy.group);

@@ -16,8 +16,7 @@ export function createHelpers(parent) {
    function createBlock(width, height, depth, x, y, z, material) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
       mesh.position.set(x, y, z);
-      parent.add(mesh);
-      return mesh;
+      return addMesh(mesh);
    }
 
    /**
@@ -30,8 +29,7 @@ export function createHelpers(parent) {
          material,
       );
       mesh.position.set(x, height / 2, z);
-      parent.add(mesh);
-      return mesh;
+      return addMesh(mesh);
    }
 
    /**
@@ -41,8 +39,7 @@ export function createHelpers(parent) {
    function createCone(radius, height, x, y, z, material, radialSegments = 16) {
       const mesh = new THREE.Mesh(new THREE.ConeGeometry(radius, height, radialSegments), material);
       mesh.position.set(x, y, z);
-      parent.add(mesh);
-      return mesh;
+      return addMesh(mesh);
    }
 
    /**
@@ -53,8 +50,7 @@ export function createHelpers(parent) {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(x, y, z);
-      parent.add(mesh);
-      return mesh;
+      return addMesh(mesh);
    }
 
    /**
@@ -144,6 +140,7 @@ export function createHelpers(parent) {
       const leftLeaf = new THREE.Mesh(new THREE.BoxGeometry(leafWidth, height, thickness), material);
       leftLeaf.position.set(leafWidth / 2, height / 2, 0);
       leftLeaf.userData.isDoor = true;
+      addMesh(leftLeaf);
       leftHinge.add(leftLeaf);
 
       const rightHinge = new THREE.Group();
@@ -152,6 +149,7 @@ export function createHelpers(parent) {
       const rightLeaf = new THREE.Mesh(new THREE.BoxGeometry(leafWidth, height, thickness), material);
       rightLeaf.position.set(-leafWidth / 2, height / 2, 0);
       rightLeaf.userData.isDoor = true;
+      addMesh(rightLeaf);
       rightHinge.add(rightLeaf);
 
       return {
@@ -162,6 +160,13 @@ export function createHelpers(parent) {
             { hinge: rightHinge, openAngle: -openAngle },
          ],
       };
+   }
+
+   function addMesh(mesh) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
    }
 
    return {
