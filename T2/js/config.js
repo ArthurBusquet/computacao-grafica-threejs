@@ -24,6 +24,9 @@ export const KEY_BINDINGS = {
   // enemy first; pressing it again restores whatever the player actually
   // had collected.
   toggleDebugKeys: 'K',
+  // Assignment shortcut: swaps 10:00 (sun) and 18:00 (moon). The switch is
+  // animated as a time-lapse, not a cut - see DayNightSystem.
+  toggleDayNight: 'H',
 };
 
 /**
@@ -146,9 +149,6 @@ export const CASTLE = {
   gateThickness: 0.4,
   wallWalkThickness: 0.12,
   buildingSlabThickness: 0.25,
-  causewayLength: 12,
-  causewayHeight: 0.3,
-  causewayPadRadius: 4,
   // Outer edge of each side-curtain half (X = in/out, Z = how far along the depth).
   frontLeftX: -22,
   frontRightX: 20,
@@ -170,6 +170,103 @@ export const CASTLE = {
   gateTowerWingDepth: 6,
   gateTowerRearWidth: 6,
   gateTowerRearDepth: 6,
+};
+
+export const WALL_WALK = {
+  ledgeWidth: 1.3,
+  ledgeThickness: 0.5,
+  stairClearance: 0.65,
+};
+
+export const ARROW_SLIT = {
+  width: 0.5,
+  straightHeight: 1.5,
+  wallBaseY: 4.2,
+  towerBaseYs: [2.8, 6.2],
+  towerCutterDepth: 1.6,
+};
+
+export const ROUND_TOWER = {
+  wallThickness: 0.4,
+  floorOffset: 0.04,
+  stepCount: 12,
+  stepRise: 0.25,
+  stepRun: 0.36,
+  stairWidth: 1.4,
+  stairOffset: -0.5,
+  wellStart: 1.5,
+  wellMargin: 0.65,
+  deckThickness: 0.2,
+  parapetHeight: 1.25,
+  crenelCount: 8,
+  crenelWidth: 0.8,
+  crenelHeight: 0.55,
+  doorWidth: 1.4,
+  doorStraightHeight: 1.5,
+  cutterDepth: 1.6,
+  slitAngles: [-0.9, 0, 0.9],
+  lowerSlitY: 3.4,
+  upperSlitOffset: 0.7,
+  wallColliderCount: 36,
+  wallColliderSize: 0.4,
+  doorGapAngle: 0.35,
+};
+
+export const PORTICO = {
+  width: 5.2,
+  height: 9.9,
+  depth: 1.2,
+  centerZ: 29.2,
+  openingWidth: 3.4,
+  openingSpringY: 3.2,
+  openingBaseY: -1,
+  frameWidth: 4,
+  frameDepth: 0.6,
+  slitBaseY: 6.6,
+};
+
+export const ENVIRONMENT = {
+  waterColor: 'rgb(22, 48, 58)',
+  foundationColor: 'rgb(125, 115, 95)',
+  stoneColor: 'rgb(150, 122, 88)',
+  grassColor: 'rgb(86, 135, 48)',
+  sandColor: 'rgb(210, 175, 125)',
+  waterY: -1.5,
+  rescueY: -1,
+  foundationTopY: -0.05,
+  pathBottomY: -0.1,
+  stoneTopY: 0.18,
+  grassTopY: 0.24,
+  sandTopY: 0.3,
+  stoneMargin: 0.3,
+  foundationWidth: 52,
+  foundationMinZ: -31,
+  foundationMaxZ: 30,
+  pathWidth: CASTLE.gateWidth,
+  pathMinZ: 25,
+  pathMaxZ: 75,
+  embankmentWidth: 13,
+  embankmentMinZ: 29.8,
+  embankmentMaxZ: 47,
+  neckWidth: 4.6,
+  neckMaxZ: 52,
+  islandCenterZ: 60,
+  islandRadius: 11,
+  islandBaseFlare: 0.8,
+  islandRotation: Math.PI / 8,
+  islandScaleX: 1.25,
+  islandScaleZ: 0.85,
+  ruin: {
+    x: 8.6,
+    z: 43,
+    radius: 2.8,
+    wallThickness: 0.7,
+    height: 8.5,
+    doorWidth: 1.2,
+    doorStraightHeight: 1.8,
+    breakY: 6,
+    breakAngle: 0.35,
+  },
 };
 
 /**
@@ -298,18 +395,89 @@ export const ENEMY = {
 };
 
 /**
- * Keys: dropped by a defeated enemy, picked up by proximity, carried until
- * spent on the portal pedestals (a later step, outside this system).
+ * Keys: dropped by a defeated enemy, picked up by proximity, then spent one
+ * at a time on the portal pedestals. Each sphere has its own color so the
+ * four can be told apart; that same color is reused for the pedestal
+ * outline and the point light once the key is set down.
  */
 export const KEY = {
   radius: 0.22,
-  color: 'rgb(255, 215, 90)',
-  emissiveColor: 'rgb(255, 190, 50)',
   emissiveIntensity: 0.9,
   pickupDistance: 1.6,
   totalCount: 4,
   bobAmplitude: 0.15,
   bobSpeed: 2,
+  colors: [
+    { color: 'rgb(255, 64, 64)', emissive: 'rgb(255, 40, 40)' },
+    { color: 'rgb(64, 140, 255)', emissive: 'rgb(40, 110, 255)' },
+    { color: 'rgb(64, 220, 110)', emissive: 'rgb(30, 190, 70)' },
+    { color: 'rgb(255, 196, 48)', emissive: 'rgb(255, 160, 20)' },
+  ],
+};
+
+/**
+ * Portal inside the courtyard: a circular floor hatch with four pedestals
+ * around it. Each pedestal is a box with a right-triangular wedge on top;
+ * the key hovers above that wedge's hypotenuse. All four keys open the hatch.
+ */
+export const PORTAL = {
+  // Open stretch of courtyard, clear of both interior buildings and the
+  // wall-walk stair (which climbs +Z along the west wall from the rear).
+  position: new THREE.Vector3(-6, 0, 10),
+  hatchRadius: 1.15,
+  // Distance from the hatch center to each pedestal's center.
+  pedestalDistance: 2.55,
+  // How close the player must walk (horizontal) to set a carried key down.
+  approachDistance: 1.75,
+  baseWidth: 0.72,
+  baseHeight: 1.2,
+  baseDepth: 0.58,
+  wedgeRise: 0.75,
+  // Extra gap, along the slope normal, between the hypotenuse and the
+  // sphere's surface - the key floats above the slope, it does not rest on it.
+  keyClearance: 0.22,
+  openDuration: 2.2,
+  // Point light each placed key turns on. Colored copies of the sphere.
+  placedLightIntensity: 2.4,
+  placedLightDistance: 7,
+};
+
+/**
+ * 10:00 sun and 18:00 moon. Elevations stay high enough that shadows are
+ * not extremely long, per the assignment. The fill light sits roughly
+ * opposite the main one and never casts shadows.
+ */
+export const LIGHTING = {
+  transitionDuration: 4,
+  shadowMapSize: 2048,
+  shadowExtent: 60,
+  day: {
+    // Azimuth 0 is +X. ~50° puts the 10:00 sun in front of the gate (the
+    // +Z approach) and a little to the east, so the entrance is lit and
+    // shadows fall back into the courtyard instead of across the facade.
+    elevation: 58,
+    azimuth: 52,
+    sunColor: 'rgb(255, 236, 210)',
+    sunIntensity: 2.8,
+    skyColor: 'rgb(135, 206, 235)',
+    hemiSky: 'rgb(198, 220, 255)',
+    hemiGround: 'rgb(140, 120, 95)',
+    hemiIntensity: 0.85,
+    fillColor: 'rgb(210, 220, 255)',
+    fillIntensity: 0.55,
+  },
+  night: {
+    elevation: 36,
+    azimuth: 228,
+    sunColor: 'rgb(170, 195, 255)',
+    sunIntensity: 0.55,
+    skyColor: 'rgb(8, 12, 28)',
+    hemiSky: 'rgb(40, 55, 100)',
+    hemiGround: 'rgb(12, 14, 22)',
+    hemiIntensity: 0.28,
+    fillColor: 'rgb(110, 130, 180)',
+    fillIntensity: 0.14,
+  },
 };
 
 /**

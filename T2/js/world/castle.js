@@ -11,9 +11,10 @@ import { buildCastleInterior } from './castleInterior.js';
  * focused and easier to extend independently as the modeling work
  * progresses across the two areas.
  *
- * The large terrain plane and default lighting already come from
- * createScene() in core/sceneSetup.js (createGroundPlaneXZ +
- * initDefaultBasicLight); this function only adds the castle blockout.
+ * The large terrain plane already comes from createScene() in
+ * core/sceneSetup.js. Day/night lights live in DayNightSystem. This
+ * function only adds the castle blockout. Every primitive opts into the
+ * shadow map (see castleHelpers).
  *
  * @param {THREE.Scene} scene
  * @param {import('../systems/collisionSystem.js').CollisionSystem} _collisionSystem reserved for a later step
