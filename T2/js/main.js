@@ -10,6 +10,7 @@ import { DoorSystem } from './systems/doorSystem.js';
 import { EnemyManager } from './systems/enemyManager.js';
 import { KeyManager } from './systems/keyManager.js';
 import { buildCastle } from './world/castle.js';
+import { buildEnvironment, rescuePlayerFromMoat } from './world/environment.js';
 import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS } from './config.js';
 
 /**
@@ -43,9 +44,11 @@ enemyManager.onEnemyDefeated = (position) => keyManager.spawnKeyAt(position);
 cameraManager.setEnemyManager(enemyManager);
 
 const castle = buildCastle(scene, collisionSystem, doorSystem);
+const environment = buildEnvironment(scene, groundPlane);
 
 collisionSystem.registerFloor(groundPlane);
 collisionSystem.registerGroup(castle);
+collisionSystem.registerGroup(environment);
 
 weaponSystem.createWeaponMesh();
 
@@ -134,6 +137,7 @@ function render() {
    collisionSystem.update();
 
    cameraManager.update(delta, inputManager);
+   rescuePlayerFromMoat(cameraManager);
    weaponSystem.update();
    projectileManager.update(delta);
    enemyManager.update(delta, cameraManager.camera);
