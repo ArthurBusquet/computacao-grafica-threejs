@@ -172,6 +172,12 @@ export const CASTLE = {
   gateTowerRearDepth: 6,
 };
 
+export const WALL_WALK = {
+  ledgeWidth: 1.3,
+  ledgeThickness: 0.5,
+  stairClearance: 0.65,
+};
+
 export const ARROW_SLIT = {
   width: 0.5,
   straightHeight: 1.5,
@@ -189,7 +195,7 @@ export const ROUND_TOWER = {
   stairWidth: 1.4,
   stairOffset: -0.5,
   wellStart: 1.5,
-  wellMargin: 0.15,
+  wellMargin: 0.65,
   deckThickness: 0.2,
   parapetHeight: 1.25,
   crenelCount: 8,

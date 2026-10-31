@@ -6,6 +6,7 @@ const PLAYER_BOX = new THREE.Box3();
 const PROJECTILE_BOX = new THREE.Box3();
 const PROJECTILE_SIZE = new THREE.Vector3();
 const ALLOWED_MOVEMENT = new THREE.Vector3();
+const RAISED_POSITION = new THREE.Vector3();
 
 /**
  * CollisionSystem is the single place responsible for every collision query
@@ -234,9 +235,17 @@ export class CollisionSystem {
 
       const speed = Math.abs(difference) <= PLAYER.stepHeight ? PLAYER.climbSpeed : PLAYER.fallSpeed;
       const stepAmount = speed * delta;
+      const nextY = Math.abs(difference) <= stepAmount ? targetY : player.position.y + Math.sign(difference) * stepAmount;
 
-      if (Math.abs(difference) <= stepAmount) player.position.y = targetY;
-      else player.position.y += Math.sign(difference) * stepAmount;
+      if (difference > 0 && this._headBlockedAt(player.position, nextY)) return;
+
+      player.position.y = nextY;
+   }
+
+   _headBlockedAt(position, eyeY) {
+      RAISED_POSITION.copy(position);
+      RAISED_POSITION.y = eyeY;
+      return this._collidesAt(RAISED_POSITION, 0, 0);
    }
 
    // ------------------------------------------------------------------

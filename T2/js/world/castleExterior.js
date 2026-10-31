@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARROW_SLIT, CASTLE, DOOR, PORTICO, STAIR } from '../config.js';
+import { ARROW_SLIT, CASTLE, DOOR, PORTICO, STAIR, WALL_WALK } from '../config.js';
 import { carve, createArchCutter, createCollider } from './csgTools.js';
 import { createRoundTower } from './roundTower.js';
 
@@ -627,13 +627,16 @@ function createMainGate(helpers, materials, doorSystem) {
 
 function createWallTopAccess(helpers, materials) {
   addWallWalk(helpers, materials);
+  addWallWalkLedges(helpers, materials);
 
-  const stairX =
-    CASTLE.rearLeftX + CASTLE.wallThickness + STAIR.width / 2 - 0.4;
+  const ledgeInnerX =
+    CASTLE.rearLeftX + CASTLE.wallThickness + WALL_WALK.ledgeWidth;
+  const stairInnerX = ledgeInnerX + WALL_WALK.stairClearance;
+  const stairX = stairInnerX + STAIR.width / 2;
   const startZ = CASTLE.rearZ + CASTLE.wallThickness + 1.5;
   const targetHeight = CASTLE.wallHeight + CASTLE.wallWalkThickness;
 
-  helpers.createStairsToHeight({
+  const steps = helpers.createStairsToHeight({
     x: stairX,
     z: startZ,
     targetHeight,
@@ -641,6 +644,63 @@ function createWallTopAccess(helpers, materials) {
     axis: 'z',
     sign: 1,
   });
+
+  const landingDepth = 2 * STAIR.run;
+  const stairEndZ = startZ + steps.length * STAIR.run;
+  helpers.createBlock(
+    WALL_WALK.stairClearance,
+    CASTLE.wallWalkThickness,
+    landingDepth,
+    ledgeInnerX + WALL_WALK.stairClearance / 2,
+    CASTLE.wallHeight + CASTLE.wallWalkThickness / 2,
+    stairEndZ - landingDepth / 2,
+    materials.platform,
+  );
+}
+
+function addWallWalkLedges(helpers, materials) {
+  const { wallThickness: t, leftFrontJogZ, gateTowerRearWidth } = CASTLE;
+  const { ledgeWidth: width, ledgeThickness: thickness } = WALL_WALK;
+  const layout = getCurtainLayout();
+
+  const innerLeft = CASTLE.rearLeftX + t;
+  const innerRight = CASTLE.rearRightX - t;
+  const innerBack = CASTLE.rearZ + t;
+  const innerFront = layout.frontOuterZ - t;
+  const outerLeftInner = CASTLE.frontLeftX + t;
+  const sideTowerEndZ = CASTLE.towerDiameter / 2;
+  const gateTowerHalf = gateTowerRearWidth / 2;
+  const gateTowerBackZ = layout.frontOuterZ - CASTLE.gateTowerRearDepth;
+  const jogBackZ = leftFrontJogZ - t / 2;
+
+  const ledges = [
+    [innerLeft, innerRight, innerBack, innerBack + width],
+    [innerLeft, innerLeft + width, innerBack + width, sideTowerEndZ],
+    [outerLeftInner, innerLeft + width, sideTowerEndZ, sideTowerEndZ + width],
+    [outerLeftInner, outerLeftInner + width, sideTowerEndZ + width, jogBackZ],
+    [innerLeft - t, innerLeft + width, jogBackZ, leftFrontJogZ],
+    [innerLeft, innerLeft + width, leftFrontJogZ, innerFront - width],
+    [innerRight - width, innerRight, innerBack + width, innerFront - width],
+    [innerLeft, -gateTowerHalf, innerFront - width, innerFront],
+    [gateTowerHalf, innerRight, innerFront - width, innerFront],
+    [-gateTowerHalf - width, -gateTowerHalf, gateTowerBackZ, innerFront - width],
+    [gateTowerHalf, gateTowerHalf + width, gateTowerBackZ, innerFront - width],
+    [-gateTowerHalf - width, gateTowerHalf + width, gateTowerBackZ - width, gateTowerBackZ],
+  ];
+
+  const y = CASTLE.wallHeight + CASTLE.wallWalkThickness - thickness / 2;
+
+  for (const [minX, maxX, minZ, maxZ] of ledges) {
+    helpers.createBlock(
+      maxX - minX,
+      thickness,
+      maxZ - minZ,
+      (minX + maxX) / 2,
+      y,
+      (minZ + maxZ) / 2,
+      materials.platform,
+    );
+  }
 }
 
 function addWallWalk(helpers, materials) {
