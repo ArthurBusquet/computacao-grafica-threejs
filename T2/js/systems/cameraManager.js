@@ -8,7 +8,8 @@ import { CAMERA, PLAYER, KEY_BINDINGS } from '../config.js';
  *  - the first-person camera, driven by PointerLockControls. Mouse look is
  *    handled internally by the control once the pointer is locked; WASD/
  *    arrow-key translation is applied every frame from update(), based on
- *    the movement flags read from InputManager;
+ *    the movement flags read from InputManager (sprinting while
+ *    KEY_BINDINGS.sprint is held, jumping via jump() on KEY_BINDINGS.jump);
  *  - the orbital inspection camera, driven by OrbitControls and toggled
  *    on/off with the 'C' key, as required to freely inspect the modeled
  *    environment.
@@ -33,6 +34,13 @@ export class CameraManager {
 
       this.previousPosition = new THREE.Vector3();
       this.desiredMovement = new THREE.Vector3();
+
+      // Jump state: while isJumping is true, update() advances an active
+      // gravity arc (CollisionSystem.resolveJump) instead of the passive
+      // climb/fall snapping (CollisionSystem.resolveFalling) used the rest
+      // of the time. See jump().
+      this.isJumping = false;
+      this.verticalVelocity = 0;
       
       this.camera = new THREE.PerspectiveCamera(
          CAMERA.fov,
@@ -112,6 +120,22 @@ export class CameraManager {
    }
 
    /**
+    * Starts a jump if the player is currently standing on solid ground -
+    * refuses while already airborne (mid-jump, or mid-fall off a ledge) so
+    * one press can't chain into a double jump, and silently does nothing
+    * without a CollisionSystem to ask. The actual arc (gravity, landing) is
+    * then advanced frame by frame from update() via
+    * CollisionSystem.resolveJump().
+    */
+   jump() {
+      if (!this.isFirstPersonActive() || this.isJumping || !this.collisionSystem) return;
+      if (!this.collisionSystem.isGrounded(this.camera.position)) return;
+
+      this.verticalVelocity = PLAYER.jumpSpeed;
+      this.isJumping = true;
+   }
+
+   /**
     * Registers a callback invoked right after orbit mode is toggled, so
     * other systems (e.g. hiding the first-person weapon/crosshair while
     * inspecting the scene) can react without CameraManager needing to know
@@ -177,8 +201,9 @@ export class CameraManager {
    /**
     * Per-frame update hook, called once per render loop tick from main.js.
     * While in first-person mode, applies WASD/arrow-key movement read from
-    * `inputManager` along the camera's look direction. While in orbit
-    * mode, advances OrbitControls instead.
+    * `inputManager` along the camera's look direction (sprinting while
+    * KEY_BINDINGS.sprint is held, jumping on KEY_BINDINGS.jump). While in
+    * orbit mode, advances OrbitControls instead.
     * @param {number} delta seconds elapsed since the previous frame
     * @param {import('./inputManager.js').InputManager} inputManager
     */
@@ -190,7 +215,10 @@ export class CameraManager {
 
       if (!this.firstPersonControls.isLocked) return;
 
-      const moveDistance = PLAYER.walkSpeed * delta;
+      if (inputManager.isJumpRequested()) this.jump();
+
+      const speed = PLAYER.walkSpeed * (inputManager.isSprinting() ? PLAYER.sprintMultiplier : 1);
+      const moveDistance = speed * delta;
 
       this.previousPosition.copy(this.camera.position);
 
@@ -212,7 +240,13 @@ export class CameraManager {
          }
          this.camera.position.add(allowedMovement);
 
-         this.collisionSystem.resolveFalling(this.camera, delta);
+         if (this.isJumping) {
+            const result = this.collisionSystem.resolveJump(this.camera, this.verticalVelocity, delta);
+            this.verticalVelocity = result.verticalVelocity;
+            this.isJumping = !result.landed;
+         } else {
+            this.collisionSystem.resolveFalling(this.camera, delta);
+         }
       }
    }
 }

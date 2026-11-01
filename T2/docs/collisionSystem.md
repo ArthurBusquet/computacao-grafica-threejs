@@ -2,7 +2,7 @@
 
 Arquivo: [`T2/js/systems/collisionSystem.js`](../js/systems/collisionSystem.js)
 
-`CollisionSystem` é o único lugar do projeto responsável por toda consulta de colisão do jogo: o jogador deslizar ao longo de paredes, subir escadas como se fossem uma rampa, cair suavemente para um nível mais baixo, e projéteis desaparecerem ao acertar algo. Tudo é feito com _bounding boxes_ (`THREE.Box3` + `intersectsBox`), na mesma linha do padrão usado em `examples/exampleCollision.js`.
+`CollisionSystem` é o único lugar do projeto responsável por toda consulta de colisão do jogo: o jogador deslizar ao longo de paredes, subir escadas como se fossem uma rampa, cair suavemente para um nível mais baixo, pular (um arco de gravidade que ainda assim pousa nesse mesmo chão), e projéteis desaparecerem ao acertar algo. Tudo é feito com _bounding boxes_ (`THREE.Box3` + `intersectsBox`), na mesma linha do padrão usado em `examples/exampleCollision.js`.
 
 ---
 
@@ -317,6 +317,70 @@ Chamado a cada frame pelo `CameraManager`, **depois** de resolver o movimento ho
 - **Caso contrário**, decide a velocidade: `climbSpeed` (subir) se `difference > 0` (o alvo está acima — precisa subir), ou `fallSpeed` (descer) se está abaixo — dois valores diferentes em `config.js` (`climbSpeed: 9`, `fallSpeed: 12`), permitindo que cair seja mais rápido que subir, por exemplo.
 - `stepAmount = speed * delta`: quanto essa velocidade permite avançar neste frame específico (independente do framerate, graças ao `delta`).
 - **Última decisão**: se o passo calculado (`stepAmount`) já é maior ou igual à distância que falta (`Math.abs(difference) <= stepAmount`), chegar no alvo de uma vez é seguro (não faria sentido "ultrapassar" o alvo e ficar oscilando) — encaixa exatamente em `targetY`. Caso contrário, avança só uma fração: `player.position.y += Math.sign(difference) * stepAmount` — `Math.sign(difference)` dá a direção (+1 subindo, -1 descendo) e `stepAmount` a magnitude, exatamente o comportamento de interpolação gradual pedido pelo enunciado do trabalho (nem sumir de um bloco alto e reaparecer embaixo, nem sobressaltos ao subir escadas).
+
+A versão atual do método também guarda contra subir a cabeça contra um teto baixo ao escalar um degrau (`if (difference > 0 && this._headBlockedAt(player.position, nextY)) return;`, logo antes de aplicar `nextY`) — o mesmo `_headBlockedAt` reaproveitado por `resolveJump()` abaixo, para o mesmo tipo de situação durante a subida de um salto.
+
+---
+
+## Pular
+
+Diferente de `resolveFalling` (passivo: sempre tenta "encaixar" a altura no apoio mais próximo), um salto é uma ação **ativa** que o jogador inicia e que precisa, por um tempo, ignorar esse encaixe - senão a tentativa de subir seria imediatamente cancelada pela própria lógica de "cair/subir suave" tentando trazer o jogador de volta ao chão. Por isso o salto vive num par de métodos deliberadamente separado de `resolveFalling`, e `CameraManager.update()` chama exatamente um dos dois por frame, nunca os dois (ver [`docs/cameraManager.md`](cameraManager.md)).
+
+### `isGrounded(position)`
+
+```js
+   isGrounded(position) {
+      const supportY = this._findSupportY(position);
+      if (supportY === null) return false;
+
+      return Math.abs(position.y - (supportY + PLAYER.height)) < 0.05;
+   }
+```
+
+Pergunta booleana: "o jogador está parado em cima de um apoio agora?" — a condição que `CameraManager.jump()` checa antes de permitir um salto (sem ela, seria possível pular no meio de uma queda, ou pular de novo no ar). Reaproveita exatamente a mesma consulta de apoio que `resolveFalling` usa (`_findSupportY`): se não há apoio nenhum (`supportY === null`), não está no chão; se há, compara a altura dos olhos atual com a altura "de descanso" sobre esse apoio (`supportY + PLAYER.height`) - uma tolerância de `0.05` m absorve o pequeno resíduo que `resolveFalling` deixa enquanto ainda está se encaixando suavemente (ver o "já está no lugar" de `resolveFalling`, que usa uma tolerância ainda menor, `0.001`, para o próprio encaixe).
+
+### `resolveJump(player, verticalVelocity, delta)`
+
+```js
+   resolveJump(player, verticalVelocity, delta) {
+      const velocity = verticalVelocity - PLAYER.gravity * delta;
+      const nextY = player.position.y + velocity * delta;
+
+      // Rising into a ceiling: stop the ascent here, same guard
+      // resolveFalling() uses when climbing a step into one.
+      if (velocity > 0 && this._headBlockedAt(player.position, nextY)) {
+         return { verticalVelocity: 0, landed: false };
+      }
+
+      player.position.y = nextY;
+
+      // Only test for landing on the way down - while still rising there is
+      // nothing to land on yet (the player just left whatever they jumped
+      // from, which would otherwise immediately "catch" them at liftoff).
+      if (velocity <= 0) {
+         const groundY = this.findGroundY(player.position.x, player.position.z, player.position.y);
+         const feetY = player.position.y - PLAYER.height;
+
+         if (groundY !== null && feetY <= groundY) {
+            player.position.y = groundY + PLAYER.height;
+            return { verticalVelocity: 0, landed: true };
+         }
+      }
+
+      return { verticalVelocity: velocity, landed: false };
+   }
+```
+
+Chamado a cada frame por `CameraManager.update()` **enquanto** `isJumping` estiver ligado, em vez de `resolveFalling`. Avança um arco de física simples (não as mesmas constantes de "subir como rampa"):
+
+1. `velocity = verticalVelocity - PLAYER.gravity * delta`: integra a gravidade (`config.js`, `PLAYER.gravity`) na velocidade vertical recebida - a gravidade sempre reduz a velocidade (puxa para baixo), tanto durante a subida (desacelerando) quanto na queda (acelerando).
+2. `nextY = player.position.y + velocity * delta`: a altura candidata para este frame, a partir dessa velocidade já atualizada (integração de Euler semi-implícita, o mesmo tipo de técnica usada em qualquer física simples baseada em passos discretos).
+3. **Guarda de teto**: `if (velocity > 0 && this._headBlockedAt(...))` - só é relevante **subindo** (`velocity > 0`); se a cabeça bateria em algo ao subir até `nextY`, a subida é cancelada ali mesmo (`verticalVelocity: 0`, sem aplicar `nextY`), em vez de atravessar o teto. Reaproveita `_headBlockedAt`, o mesmo método privado usado por `resolveFalling` para o caso análogo ao escalar um degrau.
+4. Se passou a guarda, `player.position.y = nextY` aplica de fato a nova altura.
+5. **Teste de pouso, só na descida** (`if (velocity <= 0)`): a checagem de pouso só roda depois do ápice do salto (quando a velocidade já cruzou para zero/negativa). Isso é proposital - testar durante a subida encontraria imediatamente o próprio chão de onde o jogador acabou de saltar (`feetY <= groundY` já seria verdade no instante do impulso) e "pousaria" antes mesmo do salto decolar, cancelando-o no primeiro frame.
+6. `groundY = this.findGroundY(x, z, maxY)`: reaproveita a consulta já usada para apoiar itens soltos (ver a seção "Dropped-item placement" abaixo) - diferente de `_findSupportY`, não é limitada a um degrau de altura, então funciona corretamente mesmo depois de uma subida bem maior que `PLAYER.stepHeight`. `maxY` é a altura dos olhos já atualizada neste frame, descartando qualquer superfície acima dela (que não poderia ser "o chão abaixo" de qualquer forma).
+7. **Pousou**: se existe um `groundY` e os pés (`feetY = player.position.y - PLAYER.height`) já alcançaram ou passaram essa altura, encaixa a posição exatamente em cima dela (`groundY + PLAYER.height`, mesmo cálculo de `resolveFalling`) e devolve `landed: true` - é esse sinal que `CameraManager.update()` usa para desligar `isJumping` e voltar a usar `resolveFalling` no frame seguinte.
+8. Caso nenhuma das duas condições de parada (teto ou pouso) se aplique, devolve só a velocidade atualizada (`landed: false`) para `CameraManager` guardar e passar de novo no próximo frame, continuando o mesmo arco.
 
 ---
 

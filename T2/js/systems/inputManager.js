@@ -3,14 +3,15 @@ import { KEY_BINDINGS } from '../config.js';
 
 /**
  * InputManager centralizes keyboard reading for continuous player
- * movement, so the rest of the game asks simple questions ("is the player
- * trying to move forward?") instead of knowing about raw key names.
+ * movement (and sprint/jump, which ride the same polling loop), so the
+ * rest of the game asks simple questions ("is the player trying to move
+ * forward?") instead of knowing about raw key names.
  *
- * Discrete, edge-triggered inputs are wired directly where they are
+ * Toggles that must act from inside the original browser event - to
+ * reliably request the pointer lock - are wired directly where they are
  * consumed instead of being polled here: firing happens on the DOM
  * 'mousedown' event (main.js), and toggling the orbital camera happens on
- * the 'keyup' event for 'C' (CameraManager) - both need to run inside the
- * original browser event to reliably request the pointer lock.
+ * the 'keyup' event for 'C' (CameraManager).
  */
 export class InputManager {
    constructor() {
@@ -40,5 +41,15 @@ export class InputManager {
 
    isMovingRight() {
       return this._isAnyKeyPressed(KEY_BINDINGS.moveRight);
+   }
+
+   /** True for as long as the sprint key is held. */
+   isSprinting() {
+      return this.keyboard.pressed(KEY_BINDINGS.sprint);
+   }
+
+   /** True for exactly one frame right after the jump key is pressed, not while held. */
+   isJumpRequested() {
+      return this.keyboard.down(KEY_BINDINGS.jump);
    }
 }

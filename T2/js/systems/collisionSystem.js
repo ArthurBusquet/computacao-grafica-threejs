@@ -11,7 +11,8 @@ const RAISED_POSITION = new THREE.Vector3();
 /**
  * CollisionSystem is the single place responsible for every collision query
  * in the game: the player sliding along walls, climbing stairs like a ramp,
- * falling smoothly to lower ground, and projectiles disappearing on impact.
+ * falling smoothly to lower ground, jumping (a gravity arc that still lands
+ * on the same ground), and projectiles disappearing on impact.
  *
  * Everything is done with bounding boxes (THREE.Box3 + intersectsBox), as in
  * examples/exampleCollision.js. The castle doesn't move, so each mesh's box is
@@ -246,6 +247,69 @@ export class CollisionSystem {
       RAISED_POSITION.copy(position);
       RAISED_POSITION.y = eyeY;
       return this._collidesAt(RAISED_POSITION, 0, 0);
+   }
+
+   /**
+    * Whether the player is currently resting on a support surface, as
+    * opposed to airborne (mid-jump, or falling off a ledge via
+    * resolveFalling). This is the precondition CameraManager.jump() checks
+    * before starting a jump - reuses the same support query resolveFalling()
+    * is built on, so "grounded" means exactly what resolveFalling() would
+    * already consider "arrived".
+    * @param {THREE.Vector3} position camera (eye) position
+    * @returns {boolean}
+    */
+   isGrounded(position) {
+      const supportY = this._findSupportY(position);
+      if (supportY === null) return false;
+
+      return Math.abs(position.y - (supportY + PLAYER.height)) < 0.05;
+   }
+
+   /**
+    * Advances an active jump by one frame: integrates gravity into
+    * `verticalVelocity`, moves the player's height accordingly, and
+    * reports whether the jump has just ended.
+    *
+    * Deliberately separate from resolveFalling(): a jump is an active
+    * physics arc the player initiated (it must be able to rise above
+    * stepHeight, which resolveFalling's climb/fall snapping never does),
+    * while resolveFalling is a passive "settle onto whatever is below"
+    * correction. CameraManager calls exactly one of the two per frame,
+    * never both, picking based on whether a jump is currently in progress.
+    *
+    * @param {THREE.Object3D} player
+    * @param {number} verticalVelocity current vertical speed in m/s (positive = up)
+    * @param {number} delta seconds elapsed since the previous frame
+    * @returns {{verticalVelocity: number, landed: boolean}} the velocity to
+    *   keep for next frame, and whether the jump just ended by landing
+    */
+   resolveJump(player, verticalVelocity, delta) {
+      const velocity = verticalVelocity - PLAYER.gravity * delta;
+      const nextY = player.position.y + velocity * delta;
+
+      // Rising into a ceiling: stop the ascent here, same guard
+      // resolveFalling() uses when climbing a step into one.
+      if (velocity > 0 && this._headBlockedAt(player.position, nextY)) {
+         return { verticalVelocity: 0, landed: false };
+      }
+
+      player.position.y = nextY;
+
+      // Only test for landing on the way down - while still rising there is
+      // nothing to land on yet (the player just left whatever they jumped
+      // from, which would otherwise immediately "catch" them at liftoff).
+      if (velocity <= 0) {
+         const groundY = this.findGroundY(player.position.x, player.position.z, player.position.y);
+         const feetY = player.position.y - PLAYER.height;
+
+         if (groundY !== null && feetY <= groundY) {
+            player.position.y = groundY + PLAYER.height;
+            return { verticalVelocity: 0, landed: true };
+         }
+      }
+
+      return { verticalVelocity: velocity, landed: false };
    }
 
    // ------------------------------------------------------------------

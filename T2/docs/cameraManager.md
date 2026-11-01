@@ -2,7 +2,7 @@
 
 Arquivo: [`T2/js/systems/cameraManager.js`](../js/systems/cameraManager.js)
 
-`CameraManager` concentra tudo relacionado à câmera do jogo: o controle de primeira pessoa (`PointerLockControls`) e o controle orbital de inspeção (`OrbitControls`), que compartilham a mesma câmera e nunca ficam ativos ao mesmo tempo.
+`CameraManager` concentra tudo relacionado à câmera do jogo: o controle de primeira pessoa (`PointerLockControls`, incluindo corrida com Shift e salto com Espaço) e o controle orbital de inspeção (`OrbitControls`), que compartilham a mesma câmera e nunca ficam ativos ao mesmo tempo.
 
 ---
 
@@ -42,6 +42,17 @@ export class CameraManager {
 ```
 
 Recebe o elemento DOM do renderer (para os controles escutarem eventos de mouse), a posição inicial (com padrão vindo do config) e, opcionalmente, o `collisionSystem` — se não for passado, o jogador atravessa tudo, como o próprio JSDoc documenta. `previousPosition` e `desiredMovement` são dois `Vector3` **pré-alocados** uma única vez aqui, reutilizados a cada frame dentro de `update()` — evita criar vetores novos 60 vezes por segundo (o mesmo padrão usado em `collisionSystem.js` e `weaponSystem.js`).
+
+```js
+// Jump state: while isJumping is true, update() advances an active
+// gravity arc (CollisionSystem.resolveJump) instead of the passive
+// climb/fall snapping (CollisionSystem.resolveFalling) used the rest
+// of the time. See jump().
+this.isJumping = false;
+this.verticalVelocity = 0;
+```
+
+Estado do salto, guardado aqui (não em `CollisionSystem`) porque é informação sobre **o jogador**, não sobre o mundo — `isJumping` é a flag que `update()` consulta para decidir qual dos dois métodos de `CollisionSystem` chamar a cada frame (`resolveJump` ou `resolveFalling`, nunca os dois), e `verticalVelocity` é a velocidade vertical atual (m/s, positiva para cima), que `resolveJump` lê e devolve atualizada (ver `jump()` e a seção de `update()` abaixo).
 
 ```js
 this.camera = new THREE.PerspectiveCamera(
@@ -154,6 +165,27 @@ Diferente do getter acima: verifica as **duas** condições — não estar em ó
 
 Pede o Pointer Lock, mas só se não estiver em modo órbita — evita travar o ponteiro enquanto o usuário está arrastando a câmera orbital.
 
+## `jump()`
+
+```js
+   jump() {
+      if (!this.isFirstPersonActive() || this.isJumping || !this.collisionSystem) return;
+      if (!this.collisionSystem.isGrounded(this.camera.position)) return;
+
+      this.verticalVelocity = PLAYER.jumpSpeed;
+      this.isJumping = true;
+   }
+```
+
+Chamado a cada frame por `update()` quando `inputManager.isJumpRequested()` é verdadeiro (tecla `KEY_BINDINGS.jump`, Espaço, pressionada naquele frame). Três guardas, todas motivos para **não** pular:
+
+- `!this.isFirstPersonActive()`: não pula se estiver orbitando ou se o ponteiro não estiver travado (jogo ainda não começou/pausado).
+- `this.isJumping`: já está no meio de um salto — impede o chamado "pulo duplo" (apertar Espaço de novo no ar não acumula um segundo impulso).
+- `!this.collisionSystem`: sem sistema de colisão não há como saber se o jogador está no chão, então por segurança não pula.
+- `!this.collisionSystem.isGrounded(this.camera.position)`: pergunta ao `CollisionSystem` (ver [`docs/collisionSystem.md`](collisionSystem.md)) se o jogador está realmente apoiado no chão agora — se estiver caindo de uma borda (via `resolveFalling`), por exemplo, esse método devolve `false` e o salto é recusado.
+
+Se passar todas as guardas, define a velocidade vertical inicial (`PLAYER.jumpSpeed`, config) e liga a flag `isJumping` — a partir do próximo frame, `update()` (ver abaixo) passa a chamar `resolveJump()` em vez de `resolveFalling()` para essa câmera, até o salto terminar (pousar).
+
 ## `onOrbitModeChange(callback)` (linhas 102-111)
 
 ```js
@@ -244,7 +276,7 @@ Liga o `OrbitControls` e chama `update()` imediatamente, para ele recalcular sua
 
 Desliga o controle orbital e remove a classe CSS (cursor volta a sumir, mira volta a aparecer). Restaura exatamente a posição e rotação salvas em `_enterOrbitMode()`. `updateMatrixWorld()` força o recálculo imediato da matriz de transformação mundial da câmera, garantindo que qualquer código que leia a posição/direção da câmera logo em seguida (como `WeaponSystem.fire()`, se o jogador atirar assim que voltar) já veja os valores corretos, sem esperar o próximo `renderer.render()`. Por fim, reativa o controle de primeira pessoa e pede o Pointer Lock de volta — chamada que só funciona de forma confiável porque `toggleOrbitMode()` foi, no fim das contas, disparado a partir do listener de `keyup` síncrono do construtor.
 
-## `update(delta, inputManager)` (linhas 165-199) — chamado uma vez por frame
+## `update(delta, inputManager)` — chamado uma vez por frame
 
 ```js
    update(delta, inputManager) {
@@ -258,17 +290,20 @@ Se estiver em modo órbita, só avança o `OrbitControls` (necessário para suav
 
 ```js
 if (!this.firstPersonControls.isLocked) return;
+
+if (inputManager.isJumpRequested()) this.jump();
 ```
 
-Se não estiver travado (jogo ainda não começou, ou o jogador saiu com Esc), não processa movimento.
+Se não estiver travado (jogo ainda não começou, ou o jogador saiu com Esc), não processa movimento. Em seguida, antes de mais nada, checa se Espaço foi pressionado neste frame (`isJumpRequested()`, edge-triggered — ver [`inputManager.js`](../js/systems/inputManager.js)) e, se sim, chama `this.jump()` (ver acima), que decide se o salto de fato começa.
 
 ```js
-const moveDistance = PLAYER.walkSpeed * delta;
+const speed = PLAYER.walkSpeed * (inputManager.isSprinting() ? PLAYER.sprintMultiplier : 1);
+const moveDistance = speed * delta;
 
 this.previousPosition.copy(this.camera.position);
 ```
 
-Calcula a distância a percorrer neste frame (velocidade × tempo decorrido, independente do framerate) e guarda a posição atual da câmera **antes** de mover — necessário para descobrir quanto a câmera efetivamente se deslocou.
+Calcula a velocidade deste frame: `PLAYER.walkSpeed` normalmente, ou `PLAYER.walkSpeed * PLAYER.sprintMultiplier` enquanto Shift estiver pressionado (`isSprinting()`, contínuo — ao contrário do salto, correr não é edge-triggered, então usa `.pressed()` por trás, não `.down()`). `moveDistance` é essa velocidade × tempo decorrido, independente do framerate. Por fim guarda a posição atual da câmera **antes** de mover — necessário para descobrir quanto a câmera efetivamente se deslocou.
 
 ```js
 if (inputManager.isMovingForward())
@@ -281,17 +316,26 @@ if (inputManager.isMovingLeft())
   this.firstPersonControls.moveRight(-moveDistance);
 ```
 
-Consulta o `InputManager` (reflete o estado das teclas WASD/setas) e, para cada direção pressionada, chama o método correspondente do `PointerLockControls`, que translada a câmera no plano horizontal na direção em que ela está olhando. Isso move a câmera **livremente**, sem checar paredes ainda.
+Consulta o `InputManager` (reflete o estado das teclas WASD/setas) e, para cada direção pressionada, chama o método correspondente do `PointerLockControls`, que translada a câmera no plano horizontal na direção em que ela está olhando, usando a `moveDistance` já calculada (sprint incluído). Isso move a câmera **livremente**, sem checar paredes ainda.
 
 ```js
       if (this.collisionSystem) {
          this.desiredMovement.subVectors(this.camera.position, this.previousPosition);
          this.camera.position.copy(this.previousPosition);
-         this.camera.position.add(
-            this.collisionSystem.resolvePlayerMovement(this.camera, this.desiredMovement),
-         );
 
-         this.collisionSystem.resolveFalling(this.camera, delta);
+         let allowedMovement = this.collisionSystem.resolvePlayerMovement(this.camera, this.desiredMovement);
+         if (this.enemyManager) {
+            allowedMovement = this.enemyManager.resolvePlayerMovement(this.camera.position, allowedMovement);
+         }
+         this.camera.position.add(allowedMovement);
+
+         if (this.isJumping) {
+            const result = this.collisionSystem.resolveJump(this.camera, this.verticalVelocity, delta);
+            this.verticalVelocity = result.verticalVelocity;
+            this.isJumping = !result.landed;
+         } else {
+            this.collisionSystem.resolveFalling(this.camera, delta);
+         }
       }
    }
 }
@@ -301,7 +345,8 @@ Só executa se um `CollisionSystem` foi passado no construtor:
 
 1. `desiredMovement = posição atual - posição anterior`: descobre exatamente o vetor de deslocamento que os quatro `if`s acima acabaram de aplicar livremente.
 2. `camera.position.copy(previousPosition)`: **desfaz** esse movimento, voltando a câmera para onde estava.
-3. `camera.position.add(collisionSystem.resolvePlayerMovement(...))`: pede ao sistema de colisão quanto desse deslocamento é realmente permitido (X e Z testados separadamente, permitindo "deslizar" ao longo de paredes), e aplica só a parte permitida.
-4. `collisionSystem.resolveFalling(...)`: ajusta a altura (Y) da câmera suavemente em direção ao chão/degrau logo abaixo — é isso que dá a sensação de subir escadas como rampa e cair suavemente de uma borda.
+3. `resolvePlayerMovement(...)`: pede ao sistema de colisão quanto desse deslocamento é realmente permitido contra paredes (X e Z testados separadamente, permitindo "deslizar"). Se houver um `enemyManager` (ver [`docs/collisionSystem.md`](collisionSystem.md) para o porquê da ordem), uma segunda passada da mesma lógica é aplicada contra os inimigos, sobre o que as paredes já permitiram. Só então o resultado final é somado de volta a `camera.position`.
+4. **Decisão entre pulo e queda/escada**: se `this.isJumping` estiver ligado (um salto foi iniciado por `jump()` e ainda não terminou), chama `resolveJump(camera, verticalVelocity, delta)` em vez de `resolveFalling` — é essa troca que faz a altura da câmera, durante um salto, seguir um arco de gravidade (pode subir bem mais que um degrau) em vez do "encaixe suave no apoio" normal. O resultado devolvido (`{ verticalVelocity, landed }`) é guardado de volta em `this.verticalVelocity` (para o próximo frame continuar o mesmo arco), e `landed` desliga `isJumping` assim que o jogador pousa, voltando a usar `resolveFalling` a partir do frame seguinte. Fora de um salto (`isJumping` falso, o caso comum), `resolveFalling(...)` ajusta a altura (Y) da câmera suavemente em direção ao chão/degrau logo abaixo, como sempre — é isso que dá a sensação de subir escadas como rampa e cair suavemente de uma borda.
 
-Detalhes completos de `resolvePlayerMovement`/`resolveFalling` estão em [`docs/collisionSystem.md`](collisionSystem.md).
+Detalhes completos de `resolvePlayerMovement`/`resolveFalling`/`resolveJump`/`isGrounded` estão em [`docs/collisionSystem.md`](collisionSystem.md).
+

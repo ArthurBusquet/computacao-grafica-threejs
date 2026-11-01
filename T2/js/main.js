@@ -65,6 +65,8 @@ weaponSystem.createWeaponMesh();
 const instructions = new InfoBox();
 instructions.addParagraph();
 instructions.add('Mover: WASD ou setas direcionais');
+instructions.add('Correr: Shift');
+instructions.add('Pular: Espaco');
 instructions.add('Olhar: Mouse');
 instructions.add('Atirar: botao esquerdo ou direito do mouse');
 instructions.add('Camera orbital: tecla C');

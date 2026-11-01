@@ -20,6 +20,12 @@ export const KEY_BINDINGS = {
   moveLeft: ['A', 'left'],
   moveRight: ['D', 'right'],
   toggleOrbitCamera: 'C',
+  // Held to move at PLAYER.sprintMultiplier instead of PLAYER.walkSpeed.
+  sprint: 'shift',
+  // Edge-triggered (checked with keyboard.down, not .pressed) so one press
+  // starts exactly one jump, instead of continuously requesting new jumps
+  // for as long as the key is held.
+  jump: 'space',
   // Debug aid so the portal can be tested without hunting down every
   // enemy first; pressing it again restores whatever the player actually
   // had collected.
@@ -56,6 +62,8 @@ export const PLAYER = {
   height: 1.7,
   radius: 0.35,
   walkSpeed: 6,
+  // Multiplies walkSpeed while KEY_BINDINGS.sprint is held.
+  sprintMultiplier: 1.8,
   stepHeight: 1.05,
   // walkSpeed * (STAIR.rise / STAIR.run): climbing one step takes about as
   // long as crossing its run, so the rise tracks the walk continuously
@@ -67,6 +75,16 @@ export const PLAYER = {
   // flight, which made the camera anticipate height changes early and feel
   // like it was popping between steps instead of rising continuously.
   supportRadius: 0.25,
+  // Jump is a simple gravity arc (see CollisionSystem.resolveJump), not the
+  // climb/fall snapping used elsewhere - jumpSpeed is the initial upward
+  // speed (m/s) and gravity accelerates it back down (m/s^2). Total airtime
+  // is 2 * jumpSpeed / gravity, so horizontal distance covered during a
+  // jump (airtime * current move speed) scales linearly with jumpSpeed -
+  // this value is the base 6 m/s increased by 25% per request, which is
+  // exactly what raises that distance by 25%. Apex height ~= jumpSpeed^2 /
+  // (2 * gravity) ~= 1.4 m as a side effect (height scales with the square).
+  jumpSpeed: 7.5,
+  gravity: 20,
 };
 
 /** Weapon and projectile tuning for the shooting system. */
@@ -288,7 +306,8 @@ export const ENEMY = {
     color: 'rgb(150, 190, 255)',
     // Low intensity by design (per the assignment) - just enough to read as
     // a distinct colored glow around the enemy, not to light up the area.
-    intensity: 0.6,
+    // (0.6 base, +20% per request.)
+    intensity: 0.72,
     distance: 7,
   },
   hpBar: {
