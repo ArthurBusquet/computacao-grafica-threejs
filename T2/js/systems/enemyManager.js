@@ -82,21 +82,19 @@ export class EnemyManager {
 
       this._buildHealthBar(enemy);
 
+      // The loader already paints every material in this type's color (the
+      // crawling enemy green, the ghost purple) and hands back a clone with
+      // its own materials, so fading this one out on death never touches
+      // the other copy of the same model.
       void loadObjModel({
          objUrl: type.modelPath,
-         mtlUrl: type.materialPath,
          desiredSize: type.scale,
-         placeholderColor: type.color,
+         color: type.color,
       }).then((model) => {
          group.add(model);
          model.traverse((child) => {
             if (!child.isMesh) return;
-            const materials = Array.isArray(child.material) ? child.material : [child.material];
-            // Painted this type's color regardless of whatever the model (or
-            // its placeholder) came in with, per the assignment: the
-            // crawling enemy always green, the ghost always purple.
-            for (const material of materials) material.color.set(type.color);
-            enemy.materials.push(...materials);
+            enemy.materials.push(...(Array.isArray(child.material) ? child.material : [child.material]));
          });
          this._applyOpacity(enemy);
       });
@@ -143,15 +141,6 @@ export class EnemyManager {
    }
 
    /**
-    * Hard show/hide. Prefer setNightFactor for the day/night lapse, which
-    * fades them instead of popping.
-    * @param {boolean} visible
-    */
-   setVisible(visible) {
-      this.setNightFactor(visible ? 1 : 0);
-   }
-
-   /**
     * How present enemies are this frame. 0 hides them completely (day);
     * 1 is the night turn. Values in between fade the body, the HP bar and
     * the point light together, so they appear as the sky darkens.
@@ -187,8 +176,10 @@ export class EnemyManager {
    }
 
    /**
-    * Returns the closest alive, non-fading enemy within hit range of a
+    * Returns the first alive, non-fading enemy within hit range of a
     * world-space point (a flying projectile's current position), or null.
+    * First rather than closest on purpose: enemies can't overlap (they
+    * block each other's patrol space), so at most one is ever in range.
     */
    checkHit(point) {
       if (this.nightFactor < 0.5) return null;
@@ -252,21 +243,13 @@ export class EnemyManager {
 
    /**
     * Horizontal (x, z) position of an enemy's movement pattern at a given
-    * time - a back-and-forth pace along one axis ('line') or a loop around
-    * the spawn point ('circle'). An enemy with no `patrol` just stays put.
+    * time: a back-and-forth pace along one world axis, up to `radius` on
+    * either side of the spawn point. An enemy with no `patrol` stays put.
     */
    _patrolPosition(enemy, time) {
       if (!enemy.patrol) return enemy.center;
 
       const angle = time * enemy.patrol.speed + enemy.phase;
-
-      if (enemy.patrol.shape === 'circle') {
-         return {
-            x: enemy.center.x + Math.cos(angle) * enemy.patrol.radius,
-            z: enemy.center.z + Math.sin(angle) * enemy.patrol.radius,
-         };
-      }
-
       const offset = Math.sin(angle) * enemy.patrol.radius;
       return {
          x: enemy.center.x + (enemy.patrol.axis === 'x' ? offset : 0),

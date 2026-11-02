@@ -1,86 +1,89 @@
 import * as THREE from 'three';
 import { OBJLoader } from '../../../build/jsm/loaders/OBJLoader.js';
-import { MTLLoader } from '../../../build/jsm/loaders/MTLLoader.js';
 import { getMaxSize } from '../../../libs/util/util.js';
 
 /**
- * Loads an imported .obj model (with an optional sibling .mtl), normalizes
- * every material to MeshLambertMaterial - the convention used everywhere
- * else in this scene, since OBJ+MTL normally comes in as MeshPhongMaterial
- * - rescales it so its largest axis matches `desiredSize`, and recenters it
- * so it sits on its own local y = 0 with its horizontal center at x = 0,
- * z = 0. That lets every caller just set `.position` on the result and get
- * the model standing exactly there, the same way the castle's own
- * primitive-built meshes are authored.
+ * Parsed models, keyed by url + requested size. Two enemies of the same
+ * type ask for the same file, and parsing a multi-megabyte .obj twice (and
+ * keeping two copies of its geometry on the GPU) buys nothing: the file is
+ * loaded once and every caller gets a clone of that result instead.
+ * @type {Map<string, Promise<THREE.Object3D>>}
+ */
+const templates = new Map();
+
+/**
+ * Loads an imported .obj model, paints every material with `color` as a
+ * MeshLambertMaterial (the material the assignment requires for everything
+ * except the keys), rescales it so its largest axis matches `desiredSize`,
+ * and recenters it so it sits on its own local y = 0 with its horizontal
+ * center at x = 0, z = 0. That lets every caller just set `.position` on
+ * the result and get the model standing exactly there, the same way the
+ * castle's own primitive-built meshes are authored.
  *
- * Resolves with a placeholder mesh instead of rejecting when the model
- * file isn't there yet, so the rest of the game (damage, HP bars, key
- * drops, the weapon) can be built and tested before the real asset exists:
- * drop the .obj (and .mtl) in at the configured path later and this starts
- * loading it with no code changes - a console.warn marks the gap in the
- * meantime so it isn't mistaken for the real thing.
+ * Each call resolves with its own clone: geometry is shared with the cached
+ * template (that's the point), but materials are not, so one enemy fading
+ * out on death can't drag every other copy of the same model with it.
  *
- * @param {{objUrl: string, mtlUrl?: string, desiredSize?: number, placeholderColor?: string, placeholderBuilder?: () => THREE.Object3D}} spec
+ * Resolves with a placeholder shape instead of rejecting when the file
+ * can't be loaded, so a missing/renamed model degrades to something visible
+ * rather than an enemy with no body - a console.warn marks the gap.
+ *
+ * @param {{objUrl: string, desiredSize?: number, color?: string}} spec
  * @returns {Promise<THREE.Object3D>}
  */
-export function loadObjModel({ objUrl, mtlUrl, desiredSize, placeholderColor, placeholderBuilder }) {
-   const objLoader = new OBJLoader();
+export function loadObjModel({ objUrl, desiredSize, color }) {
+   const cacheKey = `${objUrl}|${desiredSize ?? ''}|${color ?? ''}`;
 
-   const buildPlaceholder = () => {
-      const placeholder = placeholderBuilder ? placeholderBuilder() : buildDefaultPlaceholder(desiredSize, placeholderColor);
-      normalizeMaterials(placeholder);
-      return placeholder;
-   };
+   let template = templates.get(cacheKey);
+   if (!template) {
+      template = loadTemplate(objUrl, desiredSize, color);
+      templates.set(cacheKey, template);
+   }
 
-   const loadObjOnly = () =>
-      new Promise((resolve) => {
-         objLoader.load(
-            objUrl,
-            (object) => resolve(finishModel(object, desiredSize)),
-            undefined,
-            () => {
-               console.warn(`[modelLoader] could not load "${objUrl}" - using a placeholder until the real model is added.`);
-               resolve(buildPlaceholder());
-            },
-         );
-      });
+   return template.then(cloneWithOwnMaterials);
+}
 
-   if (!mtlUrl) return loadObjOnly();
-
+function loadTemplate(objUrl, desiredSize, color) {
    return new Promise((resolve) => {
-      new MTLLoader().load(
-         mtlUrl,
-         (mtl) => {
-            mtl.preload();
-            objLoader.setMaterials(mtl);
-            resolve(loadObjOnly());
+      new OBJLoader().load(
+         objUrl,
+         (object) => {
+            paintLambert(object, color);
+            fitToSize(object, desiredSize);
+            resolve(object);
          },
          undefined,
-         () => resolve(loadObjOnly()), // no .mtl (yet) - try the .obj with its own default material
+         () => {
+            console.warn(`[modelLoader] could not load "${objUrl}" - using a placeholder shape instead.`);
+            resolve(buildPlaceholder(desiredSize, color));
+         },
       );
    });
 }
 
-function finishModel(object, desiredSize) {
-   normalizeMaterials(object);
-   fitToSize(object, desiredSize);
-   return object;
+/** Shares the template's geometry (the memory win) but gives the copy its own materials. */
+function cloneWithOwnMaterials(template) {
+   const copy = template.clone();
+
+   copy.traverse((child) => {
+      if (!child.isMesh) return;
+      child.material = Array.isArray(child.material)
+         ? child.material.map((material) => material.clone())
+         : child.material.clone();
+   });
+
+   return copy;
 }
 
-/** Every loaded (or placeholder) mesh gets a Lambert material, per the assignment's lighting rules. */
-function normalizeMaterials(object) {
+/** Every mesh gets a Lambert material in `color`, per the assignment's material rules. */
+function paintLambert(object, color) {
    object.traverse((child) => {
       if (!child.isMesh) return;
 
-      const sourceMaterials = Array.isArray(child.material) ? child.material : [child.material];
-      const lambertMaterials = sourceMaterials.map(
-         (material) =>
-            new THREE.MeshLambertMaterial({
-               color: material && material.color ? material.color.clone() : new THREE.Color(0xffffff),
-               map: material ? material.map ?? null : null,
-            }),
-      );
-      child.material = lambertMaterials.length === 1 ? lambertMaterials[0] : lambertMaterials;
+      const groupCount = Array.isArray(child.material) ? child.material.length : 1;
+      const build = () => new THREE.MeshLambertMaterial({ color: color || 'rgb(170, 170, 170)' });
+
+      child.material = groupCount === 1 ? build() : Array.from({ length: groupCount }, build);
       child.castShadow = true;
       child.receiveShadow = true;
    });
@@ -100,11 +103,14 @@ function fitToSize(object, desiredSize) {
    object.position.y -= box.min.y;
 }
 
-function buildDefaultPlaceholder(desiredSize, color) {
+function buildPlaceholder(desiredSize, color) {
    const size = desiredSize || 1;
-   const geometry = new THREE.OctahedronGeometry(size / 2, 0);
-   const material = new THREE.MeshLambertMaterial({ color: color || 'rgb(170, 170, 170)' });
-   const mesh = new THREE.Mesh(geometry, material);
+   const mesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(size / 2, 0),
+      new THREE.MeshLambertMaterial({ color: color || 'rgb(170, 170, 170)' }),
+   );
    mesh.position.y = size / 2;
+   mesh.castShadow = true;
+   mesh.receiveShadow = true;
    return mesh;
 }

@@ -31,10 +31,6 @@ export class KeyManager {
       this.hud = new SecondaryBox(this._hudText());
    }
 
-   get carriedCount() {
-      return this.carriedKeys.length;
-   }
-
    /**
     * Drops a pickup-able key sphere at a world position (an enemy's death
     * spot). Rather than trusting that position's own height - the enemy
@@ -112,7 +108,7 @@ export class KeyManager {
    }
 
    _hudText() {
-      return `Chaves: ${this.carriedKeys.length}/${KEY.totalCount}`;
+      return `Chaves: ${this.carriedKeys.length}/${KEY.colors.length}`;
    }
 
    _refreshHud() {

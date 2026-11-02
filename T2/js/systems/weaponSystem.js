@@ -51,7 +51,7 @@ export class WeaponSystem {
       // comically oversized once perspective magnifies it.
       this.loadedDart = createDartMesh();
       this.loadedDart.scale.setScalar(0.45);
-      this.loadedDart.position.set(0, WEAPON.crossbowScale * 0.18, -WEAPON.crossbowScale * 0.15);
+      this.loadedDart.position.copy(WEAPON.dartRestOffset);
       this.weaponGroup.add(this.loadedDart);
 
       // The viewmodel sits on the camera. Letting it cast would paint a

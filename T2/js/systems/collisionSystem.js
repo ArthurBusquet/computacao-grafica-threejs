@@ -86,27 +86,7 @@ export class CollisionSystem {
       });
    }
 
-   /** Removes a mesh from the system entirely. */
-   unregisterSolid(mesh) {
-      const index = this.solidMeshes.indexOf(mesh);
-      if (index === -1) return;
-
-      const [solid] = this.solids.splice(index, 1);
-      this.solidMeshes.splice(index, 1);
-
-      const movingIndex = this.movingSolids.indexOf(solid);
-      if (movingIndex !== -1) this.movingSolids.splice(movingIndex, 1);
-   }
-
-   registerWall(mesh) {
-      this.registerSolid(mesh);
-   }
-
    registerFloor(mesh) {
-      this.registerSolid(mesh);
-   }
-
-   registerStairs(mesh) {
       this.registerSolid(mesh);
    }
 

@@ -97,13 +97,12 @@ export const WEAPON = {
   // box-test exactly, so this stands in for it.
   projectileRadius: 0.12,
   maxTravelDistance: 100,
-  // The crossbow is a simple shape built entirely from primitives (no
-  // imported model) - see buildCrossbow() in weaponSystem.js. This is its
-  // rough overall size (meters), used to position the bolt resting on it.
-  crossbowScale: 0.55,
   // Offset, in the camera's local space, where the weapon sits - slightly
   // right, below and in front of the eye, like a held weapon.
   crossbowOffset: new THREE.Vector3(0.32, -0.32, -0.55),
+  // Where the loaded bolt rests, relative to the crossbow itself: on top of
+  // the stock, a little ahead of the string's nock point.
+  dartRestOffset: new THREE.Vector3(0, 0.099, -0.0825),
   crossbowColor: 'rgb(90, 60, 30)',
 };
 
@@ -289,11 +288,9 @@ export const ENVIRONMENT = {
 
 /**
  * Enemies: two imported model types (one that floats, one that drags along
- * the ground), spread around the castle. Models drop in later at
- * T2/models/enemies/<file>.obj (+ optional sibling .mtl) - see
- * js/systems/modelLoader.js for the loading/placeholder logic. Until the
- * real files exist, a simple placeholder shape stands in so the rest of
- * the enemy/damage/key-drop logic can be built and tested now.
+ * the ground), two of each spread around the castle. The .obj files live in
+ * T2/models/enemies/ and are loaded by js/systems/modelLoader.js, which
+ * paints each one in its type's color.
  */
 // How far above a surface a floating-type enemy's spawn `y` (its resting/
 // bobbing center) must sit so the vertical bob below never dips back into
@@ -331,7 +328,6 @@ export const ENEMY = {
   types: {
     floating: {
       modelPath: 'models/enemies/floating-ghost.obj',
-      materialPath: 'models/enemies/floating-ghost.mtl',
       hitsToKill: 3,
       scale: 1.6,
       floats: true,
@@ -347,7 +343,6 @@ export const ENEMY = {
     },
     dragging: {
       modelPath: 'models/enemies/dragging-monster.obj',
-      materialPath: 'models/enemies/dragging-monster.mtl',
       hitsToKill: 5,
       scale: 1.9,
       floats: false,
@@ -365,15 +360,13 @@ export const ENEMY = {
   // since its vertical bob would otherwise dip back into that surface at
   // the bottom of the bob.
   //
-  // `patrol` is the movement pattern each one walks/hovers through:
-  // - 'line' moves back and forth along a single world axis ('x' or 'z'),
-  //   by up to `radius` on either side of the spawn point.
-  // - 'circle' moves on a horizontal circle of `radius` around the spawn
-  //   point.
-  // `speed` is in radians/second of the underlying oscillation. Every
-  // radius below was sized by hand against the castle's actual geometry
-  // (wall-walk width, building interior, nearby towers/buildings) so the
-  // patrol can't carry the enemy into a wall.
+  // `patrol` is the movement pattern each one walks/hovers through: a
+  // back-and-forth pace along a single world axis ('x' or 'z'), up to
+  // `radius` on either side of the spawn point, at `speed` radians/second
+  // of the underlying oscillation. Every radius below was sized by hand
+  // against the castle's actual geometry (wall-walk width, building
+  // interior, nearby towers/buildings) so the patrol can't carry the enemy
+  // into a wall.
   spawns: [
     {
       type: 'floating',
@@ -384,31 +377,27 @@ export const ENEMY = {
       ),
       // Paces along the back wall-walk (only ~1.5 m wide), so it patrols
       // along the wall's own run (X) and never drifts sideways off it.
-      patrol: { shape: 'line', axis: 'x', radius: 1.5, speed: 0.5 },
+      patrol: { axis: 'x', radius: 1.5, speed: 0.5 },
     },
     {
       type: 'dragging',
       position: new THREE.Vector3(-3, 0.2, -16),
       // Building A's interior spans roughly x:[-7.5, 1.5] - paces across
       // it, away from the south-wall door.
-      patrol: { shape: 'line', axis: 'x', radius: 2, speed: 0.4 },
+      patrol: { axis: 'x', radius: 2, speed: 0.4 },
     },
     {
       type: 'floating',
       position: new THREE.Vector3(6, 0.02 + ENEMY_FLOAT_CLEARANCE, 12),
-      // A 'circle' patrol means continuously rotating for as long as it's
-      // moving (it must keep re-aiming at the ever-changing tangent of the
-      // curve) - even slowed down, that reads as never stopping, not as
-      // patrolling a loop. 'line' only turns at the two ends of the sweep,
-      // same as the other three enemies. Building B sits at x:[7,15],
-      // z:[-2,10] - paces along Z, away from its nearest edge.
-      patrol: { shape: 'line', axis: 'z', radius: 1.2, speed: 0.4 },
+      // Building B sits at x:[7,15], z:[-2,10] - paces along Z, away from
+      // its nearest edge.
+      patrol: { axis: 'z', radius: 1.2, speed: 0.4 },
     },
     {
       type: 'dragging',
       position: new THREE.Vector3(-13, 0.2, 7),
       // Open courtyard here, several meters from anything - room for a wider pace.
-      patrol: { shape: 'line', axis: 'z', radius: 2.5, speed: 0.35 },
+      patrol: { axis: 'z', radius: 2.5, speed: 0.35 },
     },
   ],
 };
@@ -423,9 +412,11 @@ export const KEY = {
   radius: 0.22,
   emissiveIntensity: 0.9,
   pickupDistance: 1.6,
-  totalCount: 4,
   bobAmplitude: 0.15,
   bobSpeed: 2,
+  // One color per key, so the four can be told apart - and, since there is
+  // one key per enemy and one pedestal per key, this list's length is also
+  // how many keys exist in the game.
   colors: [
     { color: 'rgb(255, 64, 64)', emissive: 'rgb(255, 40, 40)' },
     { color: 'rgb(64, 140, 255)', emissive: 'rgb(40, 110, 255)' },
