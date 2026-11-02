@@ -57,7 +57,7 @@ export class EnemyManager {
       this.scene.add(group);
 
       const light = new THREE.PointLight(ENEMY.pointLight.color, ENEMY.pointLight.intensity, ENEMY.pointLight.distance);
-      light.position.y = type.scale * 0.6;
+      light.position.y = type.scale * ENEMY.pointLight.heightFactor;
       group.add(light);
 
       const enemy = {

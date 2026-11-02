@@ -56,6 +56,8 @@ collisionSystem.registerGroup(environment);
 
 weaponSystem.createWeaponMesh();
 
+
+
 // ---------------------------------------------------------------------------
 // Command instructions: a small persistent GUI panel (InfoBox, from
 // libs/util/util.js) in the corner, the same pattern used across

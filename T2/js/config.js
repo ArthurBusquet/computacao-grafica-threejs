@@ -301,11 +301,18 @@ const ENEMY_FLOAT_CLEARANCE = 0.55;
 export const ENEMY = {
   pointLight: {
     color: 'rgb(150, 190, 255)',
-    // Low intensity by design (per the assignment) - just enough to read as
-    // a distinct colored glow around the enemy, not to light up the area.
-    // (0.6 base, +20% per request.)
-    intensity: 0.72,
-    distance: 7,
+    // The assignment asks for a *low intensity* light that is nonetheless
+    // *easily identifiable*. At 0.72/7 the pool on the ground was barely
+    // readable against the night lighting; this is the smallest setting
+    // where the glow around each enemy reads at a few meters without
+    // turning into a floodlight that lights the whole courtyard.
+    intensity: 2.5,
+    distance: 10,
+    // Sits just above the model instead of buried inside it: a light
+    // inside the body leaves every outward-facing surface unlit (their
+    // normals point away from it), which is why the enemy itself used to
+    // stay dark while only the floor caught the glow.
+    heightFactor: 1.05,
   },
   hpBar: {
     width: 1.1,
