@@ -56,9 +56,24 @@ export class EnemyManager {
       group.position.copy(spawn.position);
       this.scene.add(group);
 
+      // Added straight to the scene, NOT to the enemy group, and never
+      // removed from it. That looks odd until you see what the group does:
+      // _applyOpacity hides the whole group during the day, the renderer
+      // collects lights with scene.traverseVisible, and so a light parented
+      // here would vanish and reappear with the group. That changes the
+      // scene's point-light COUNT, which bumps lights.state.version, which
+      // makes the renderer recompile and relink every lit material in the
+      // castle - in one frame, right as the day/night lapse begins. It was
+      // the single worst stall in the transition.
+      //
+      // Keeping the light permanently present fixes the count at a constant
+      // 12 point lights (8 torch + 4 enemy) and no recompile ever happens.
+      // The price is four extra lights evaluated per fragment during the
+      // day, at intensity 0 - the same trade TorchSystem makes with its
+      // light pool, and for the same reason.
       const light = new THREE.PointLight(ENEMY.pointLight.color, ENEMY.pointLight.intensity, ENEMY.pointLight.distance);
-      light.position.y = type.scale * ENEMY.pointLight.heightFactor;
-      group.add(light);
+      light.castShadow = false;
+      this.scene.add(light);
 
       const enemy = {
          group,
@@ -76,11 +91,16 @@ export class EnemyManager {
          fadeElapsed: 0,
          materials: [],
          light,
+         // The light is no longer a child, so it has to be carried along by
+         // hand. Pure-Y, and the group only ever rotates about Y, so the
+         // offset survives the rotation untouched.
+         lightHeight: type.scale * ENEMY.pointLight.heightFactor,
          barGroup: null,
          barFill: null,
       };
 
       this._buildHealthBar(enemy);
+      this._placeLight(enemy);
 
       // The loader already paints every material in this type's color (the
       // crawling enemy green, the ghost purple) and hands back a clone with
@@ -161,7 +181,10 @@ export class EnemyManager {
    _applyOpacity(enemy) {
       const opacity = this._displayedOpacity(enemy);
       enemy.group.visible = opacity > 0.02;
-      enemy.light.intensity = ENEMY.pointLight.intensity * opacity;
+      // Snaps off the moment the enemy starts dying, which is what removing
+      // the light from the group used to do. Driving the intensity instead
+      // of touching the scene graph is what keeps the light count fixed.
+      enemy.light.intensity = enemy.fading ? 0 : ENEMY.pointLight.intensity * opacity;
 
       for (const material of enemy.materials) {
          material.transparent = opacity < 0.99;
@@ -283,7 +306,9 @@ export class EnemyManager {
 
    _startDeath(enemy) {
       enemy.fading = true;
-      enemy.group.remove(enemy.light);
+      // No scene-graph change here on purpose - _applyOpacity takes the
+      // light to zero on the next frame. See the note in _spawn.
+      this._applyOpacity(enemy);
 
       if (this.onEnemyDefeated) this.onEnemyDefeated(enemy.group.position.clone());
    }
@@ -310,8 +335,22 @@ export class EnemyManager {
       this._applyOpacity(enemy);
 
       if (enemy.fadeElapsed < ENEMY.fadeOutDuration) return false;
+      // Only the body leaves. Its point light stays in the scene at zero
+      // intensity, deliberately: removing it would change the light count
+      // and trigger the very recompile this arrangement exists to avoid.
+      // Four dead lights cost four multiply-by-zero per fragment; a
+      // scene-wide relink costs hundreds of milliseconds.
       this.scene.remove(enemy.group);
       return true;
+   }
+
+   /** Moves the (scene-level) point light to sit above its enemy. */
+   _placeLight(enemy) {
+      enemy.light.position.set(
+         enemy.group.position.x,
+         enemy.group.position.y + enemy.lightHeight,
+         enemy.group.position.z,
+      );
    }
 
    /** Float bob, patrol movement + facing, and HP bar billboarding for a still-alive enemy. */
@@ -344,6 +383,10 @@ export class EnemyManager {
       // longer actually face the camera. Cancelling out the parent's own
       // rotation first keeps the bar's *world* orientation equal to the
       // camera's regardless of which way the enemy itself is turned.
+      // The light lives on the scene now, so it has to be dragged along with
+      // the body every frame instead of inheriting the group's transform.
+      this._placeLight(enemy);
+
       BAR_PARENT_CORRECTION.copy(enemy.group.quaternion).invert();
       enemy.barGroup.quaternion.copy(camera.quaternion).premultiply(BAR_PARENT_CORRECTION);
    }

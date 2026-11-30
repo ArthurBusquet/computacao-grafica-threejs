@@ -230,7 +230,7 @@ Chamado por `main.js` quando a tecla `K` (`KEY_BINDINGS.toggleDebugKeys` em [`co
 
 ---
 
-## `createKeySphere(colorIndex)` (linhas 119-137)
+## `createKeySphere(colorIndex)` (linhas 119-142)
 
 ```js
 /**
@@ -245,7 +245,8 @@ export function createKeySphere(colorIndex) {
       color: tint.color,
       emissive: tint.emissive,
       emissiveIntensity: KEY.emissiveIntensity,
-      shininess: 80,
+      specular: KEY.specularColor,
+      shininess: KEY.shininess,
    });
    const mesh = new THREE.Mesh(new THREE.SphereGeometry(KEY.radius, 20, 16), material);
    mesh.castShadow = true;
@@ -259,6 +260,34 @@ Função auxiliar exportada separadamente da classe (não é um método de `KeyM
 O comentário documenta uma decisão deliberada ligada ao enunciado do trabalho: todo o resto da cena usa material Lambert (`MeshLambertMaterial`), e só as chaves usam **Phong** (`MeshPhongMaterial`) — provavelmente para satisfazer um requisito da disciplina de ter ao menos um objeto com material Phong/especular na cena.
 
 - `tint = KEY.colors[colorIndex % KEY.colors.length]`: busca o par `{color, emissive}` correspondente ao índice, com `% KEY.colors.length` como proteção extra contra um `colorIndex` fora do intervalo (a mesma técnica de wrap-around usada em `spawnKeyAt`).
-- `MeshPhongMaterial({...})`: material com reflexo especular (`shininess: 80`, um valor alto — superfície "brilhante") além de uma cor **emissiva** (`emissive`, `emissiveIntensity: KEY.emissiveIntensity`) que faz a esfera parecer brilhar com luz própria, reforçando a leitura de "item mágico/coletável" independente da iluminação da cena ao redor (relevante especialmente de noite, ver [`docs/dayNightSystem.md`](dayNightSystem.md)).
+- `MeshPhongMaterial({...})`: material com reflexo especular, além de uma cor **emissiva** (`emissive`, `emissiveIntensity: KEY.emissiveIntensity`) que faz a esfera parecer brilhar com luz própria, reforçando a leitura de "item mágico/coletável" independente da iluminação da cena ao redor (relevante especialmente de noite, ver [`docs/dayNightSystem.md`](dayNightSystem.md)).
+
+### Por que `specular` precisa ser escrito à mão
+
+As duas linhas de especular merecem explicação, porque a primeira versão tinha só `shininess: 80` e as chaves saíam **foscas** — o oposto da intenção.
+
+O motivo é o default do three: `MeshPhongMaterial.specular` nasce em `0x111111`, descrito no próprio código como *"very dark grey"*. Isso é 6,7% de intensidade. O reflexo especular estava lá o tempo todo, com um brilho que ninguém conseguia ver — e subir o `shininess` só **apertava** um brilho invisível.
+
+Vale ver como os dois entram no BRDF do three (`BRDF_BlinnPhong`, em `bsdfs`):
+
+```
+F = F_Schlick(specular, 1.0, dotVH)
+G = 0.25
+D = (1/PI) * (shininess * 0.5 + 1) * pow(dotNH, shininess)
+especular = F * G * D
+```
+
+Duas leituras saem daí:
+
+- **`specular` escala tudo.** É o fator de Fresnel, e no ângulo frontal `F ≈ specular`. Ir de 0,0667 para 1,0 multiplica o brilho por 15.
+- **`shininess` não só aperta, também ilumina.** O termo `D` é normalizado por `(shininess / 2 + 1)`, então aumentar o expoente eleva o pico ao mesmo tempo que estreita a mancha. Não é só um controle de tamanho.
+
+Com os valores atuais (`specular` branco, `shininess` 180) o pico fica em ~7,2 — isto é, o núcleo do brilho satura em branco, que é exatamente a aparência de uma conta polida — contra 0,218 de antes, **33 vezes mais**. A mancha cobre cerca de 10° de ângulo refletido; para comparação, uma chave de raio 0,22 ocupa 8,4° a 3 m de distância. De perto é um glint nítido, de longe vira um ponto branco — útil, já que achar as chaves no pátio escuro é a função delas.
+
+O branco é deliberado: uma conta vítrea reflete branco, enquanto um especular tingido com a cor da chave leria como metal.
+
+Os dois valores moram em `KEY.specularColor` e `KEY.shininess` no [`config.js`](config.md) — o `shininess: 80` original estava solto aqui, fora da convenção do projeto.
+
+Como o `PortalSystem` também chama esta mesma função para as esferas que ficam nos pedestais (`portalSystem.js:200`), o ajuste vale para os dois usos sem nenhuma alteração lá.
 - `new THREE.Mesh(new THREE.SphereGeometry(KEY.radius, 20, 16), material)`: a geometria é uma esfera com raio `KEY.radius` e resolução 20×16 (segmentos largos × altos) — suficiente para uma esfera pequena e lisa sem gastar polígonos desnecessários.
 - `mesh.castShadow = true; mesh.receiveShadow = true;`: a chave participa do sistema de sombras da cena nos dois sentidos — projeta sombra sobre o chão e recebe sombra de outros objetos.
