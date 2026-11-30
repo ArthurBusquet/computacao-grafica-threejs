@@ -16,14 +16,32 @@ const COMMON_GLSL = /* glsl */ `
    varying vec3 vDirection;
 
    // Deterministic pseudo-random number in the 0..1 range from a 2D/3D key.
-   // sin/fract trick is the standard GPU stand-in for a hash function:
-   // there is no state and no texture lookup, just arithmetic.
+   // No state, no texture lookup, just arithmetic.
+   //
+   // These used to be the classic fract(sin(dot(p, k)) * 43758.5) one-liner,
+   // and were swapped for two reasons.
+   //
+   // Speed: sin() runs on the transcendental unit, typically at a quarter
+   // of plain ALU throughput, and the two domes together call these 50
+   // times per fragment. Everything below is multiply, add and fract, all
+   // full rate.
+   //
+   // Precision, which matters more than it sounds: layerUv divides by the
+   // ray height, so near the horizon the coordinates reach the hundreds.
+   // sin() of a large argument throws away most of its mantissa, which
+   // showed up as banding and repetition along the skyline. The first
+   // fract() here folds the input back into 0..1 before anything else
+   // happens, so a big coordinate costs no precision at all.
    float hash21(vec2 p) {
-      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
    }
 
    float hash31(vec3 p) {
-      return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453123);
+      vec3 p3 = fract(p * 0.1031);
+      p3 += dot(p3, p3.zyx + 31.32);
+      return fract((p3.x + p3.y) * p3.z);
    }
 
    // Value noise: hash the four corners of the cell this point falls in and
@@ -151,15 +169,15 @@ const DAY_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 /**
- * Night dome: darker gradient, a drifting nebula, twinkling stars and the
- * moon. Transparent, and its opacity is what cross-fades the two domes.
+ * Night dome: darker gradient, twinkling stars and the moon. Transparent,
+ * and its opacity is what cross-fades the two domes. It used to carry a
+ * drifting nebula as well; see the note in main() for why it does not.
  */
 const NIGHT_FRAGMENT_SHADER = /* glsl */ `
    uniform float uTime;
    uniform float uOpacity;
    uniform vec3 uHorizonColor;
    uniform vec3 uZenithColor;
-   uniform vec3 uNebulaColor;
    uniform vec3 uMoonDirection;
    uniform vec3 uMoonColor;
    uniform float uStarDensity;
@@ -204,12 +222,12 @@ const NIGHT_FRAGMENT_SHADER = /* glsl */ `
 
       vec3 color = mix(uHorizonColor, uZenithColor, pow(height, 0.6));
 
-      // Much slower than the daytime clouds: the night sky should read as
-      // still unless you actually watch it.
-      vec2 uv = layerUv(direction, 0.6);
-      float nebula = fbm(uv + vec2(uTime * 0.004, uTime * 0.002));
-      float nebulaMask = smoothstep(0.52, 0.95, nebula) * smoothstep(0.0, 0.3, direction.y);
-      color = mix(color, uNebulaColor, nebulaMask * 0.35);
+      // There used to be a drifting nebula here: one fbm, three octaves,
+      // twelve hashes per fragment - a quarter of the whole sky budget for
+      // a tint that peaked at a 0.35 mix and was masked down further by a
+      // smoothstep and a horizon fade. It was the cheapest 24% available
+      // and the hardest to miss. The gradient and the stars carry the
+      // night sky on their own.
 
       // Stars thin out towards the horizon, where real atmosphere would
       // extinguish them.
@@ -311,8 +329,8 @@ function bodyDirection(arc, phase, target) {
  * DayNightSystem already uses to move the sun and darken the ambient light.
  *
  * Both are procedural - no panorama texture - so "animated" means the sky
- * itself is moving (clouds drifting, stars twinkling, nebula creeping)
- * rather than a static image being scrolled.
+ * itself is moving (clouds drifting, stars twinkling) rather than a static
+ * image being scrolled.
  *
  * Deliberately two separate meshes with two separate shaders instead of one
  * shader with a blend uniform: each shader then stays small and
@@ -376,13 +394,17 @@ export class SkyDome {
       // between two spheres sitting at exactly the same radius.
       const nightGeometry = new THREE.SphereGeometry(sky.radius * 0.995, sky.segments, sky.segments / 2);
       this.nightMaterial = new THREE.ShaderMaterial({
-         defines: { SKY_OCTAVES: sky.nebulaOctaves },
+         // The night shader no longer calls fbm (the nebula is gone), but
+         // COMMON_GLSL still declares it, so SKY_OCTAVES has to be defined
+         // for the shader to compile. The compiler strips the unused
+         // function afterwards, so the value is irrelevant - sharing the
+         // day's keeps one knob instead of two.
+         defines: { SKY_OCTAVES: sky.cloudOctaves },
          uniforms: {
             uTime: { value: 0 },
             uOpacity: { value: 0 },
             uHorizonColor: { value: new THREE.Color(sky.night.horizonColor) },
             uZenithColor: { value: new THREE.Color(sky.night.zenithColor) },
-            uNebulaColor: { value: new THREE.Color(sky.night.nebulaColor) },
             uMoonDirection: { value: new THREE.Vector3(0, 1, 0) },
             uMoonColor: { value: new THREE.Color(sky.night.moonColor) },
             uStarDensity: { value: sky.night.starDensity },
@@ -499,11 +521,19 @@ export class SkyDome {
       this.nightMaterial.uniforms.uMoonDirection.value.copy(this.moonDirection);
 
       // Skip the dome that contributes nothing. Each one is a full-screen
-      // fragment pass, so this is worth the two comparisons - and it is
-      // safe at the ends because the night dome reaches alpha 1 and covers
-      // the day dome completely before the day dome is switched off.
+      // fragment pass, and during the lapse BOTH are shading - the single
+      // largest sustained cost of the transition - so these two
+      // comparisons are worth real milliseconds.
+      //
+      // The day dome is dropped at 0.90 rather than 0.99: by then the night
+      // dome is already 90% opaque over it, so the last tenth of its
+      // contribution is 10% of a colour that is itself nearly covered. That
+      // buys back the whole daytime shader for the final stretch of the
+      // lapse. Pushing the threshold much below 0.9 does start to show as a
+      // step, because then a visible fraction of the day sky disappears at
+      // once instead of fading.
       this.night.visible = night > 0.01;
-      this.day.visible = night < 0.99;
+      this.day.visible = night < 0.9;
    }
 
    /**

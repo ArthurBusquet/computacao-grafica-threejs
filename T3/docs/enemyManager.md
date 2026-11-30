@@ -75,7 +75,7 @@ export class EnemyManager {
 - `this.onEnemyDefeated`: um único callback (não uma lista), atribuído de fora — `main.js` faz `enemyManager.onEnemyDefeated = (position) => keyManager.spawnKeyAt(position)`, de modo que matar um inimigo solta uma chave exatamente onde ele morreu.
 - `for (const spawn of ENEMY.spawns) this._spawn(spawn);`: percorre a lista de spawns definida em [`config.js`](../js/config.js) (posição, tipo e patrulha de cada um dos quatro inimigos do jogo) e cria cada inimigo já no construtor.
 
-## `_spawn(spawn)` (linhas 52-104)
+## `_spawn(spawn)` (linhas 52-124)
 
 ```js
    _spawn(spawn) {
@@ -86,8 +86,8 @@ export class EnemyManager {
       this.scene.add(group);
 
       const light = new THREE.PointLight(ENEMY.pointLight.color, ENEMY.pointLight.intensity, ENEMY.pointLight.distance);
-      light.position.y = type.scale * ENEMY.pointLight.heightFactor;
-      group.add(light);
+      light.castShadow = false;
+      this.scene.add(light);
 
       const enemy = {
          group,
@@ -135,7 +135,19 @@ export class EnemyManager {
 
 - `type = ENEMY.types[spawn.type]`: resolve a entrada de `spawn` (ex.: `'floating'`, `'dragging'`) para a config completa daquele tipo (`modelPath`, `hitsToKill`, `scale`, `floats`, `color`, `facingOffset`).
 - `group`: um `THREE.Group` vazio, posicionado na posição de spawn e já adicionado à cena — é o nó que vai acumular o modelo (carregado assincronamente), a luz e a barra de HP, e é ele que se move/gira a cada frame para animar o inimigo.
-- `light`: uma `THREE.PointLight` com cor/intensidade/alcance vindos de `ENEMY.pointLight`. `light.position.y = type.scale * ENEMY.pointLight.heightFactor` a posiciona um pouco **acima** do topo do modelo (proporcional à escala do tipo), em vez de na origem do grupo (dentro do corpo) — o comentário em `config.js` explica por que: uma luz enterrada dentro do modelo deixa toda superfície voltada para fora sem iluminação (as normais apontam para longe dela), então só o chão embaixo pegava o brilho e o próprio inimigo ficava escuro.
+- `light`: uma `THREE.PointLight` com cor/intensidade/alcance vindos de `ENEMY.pointLight`. Ela fica um pouco **acima** do topo do modelo (`lightHeight`, proporcional à escala do tipo), não na origem do grupo — o comentário em `config.js` explica: uma luz enterrada dentro do modelo deixa toda superfície voltada para fora sem iluminação, porque as normais apontam para longe dela, e só o chão embaixo pegava o brilho.
+
+### Por que a luz vai na cena, e não no grupo
+
+Esta é a linha menos óbvia do método, e ela existe por um motivo de performance medido.
+
+A luz **era** filha de `group`, o que é o natural — ela acompanharia o inimigo de graça. O problema é o que o `_applyOpacity` faz com esse grupo: `enemy.group.visible = opacity > 0.02` o esconde durante o dia. E o renderer do three coleta as luzes da cena com `scene.traverseVisible`, então uma luz parentada ali **desaparece e reaparece junto com o grupo**.
+
+Isso muda a **contagem** de luzes pontuais da cena, o que incrementa `lights.state.version`, o que faz o renderer marcar `needsProgramChange` para **todo material iluminado do castelo** — recompilando e relinkando todos eles num único frame, exatamente quando o lapso dia/noite começa. Era o pior travamento da transição.
+
+Mantendo a luz sempre presente, a contagem fica fixa em 12 luzes pontuais (8 das tochas + 4 dos inimigos) e nenhuma recompilação acontece. O preço são quatro luzes a mais avaliadas por fragmento durante o dia, com intensidade 0 — a mesma troca que o `TorchSystem` faz com o pool dele, e pelo mesmo motivo.
+
+A consequência é que a luz precisa ser carregada à mão: é o que `_placeLight` faz, chamado no spawn e a cada frame por `_animateLiving`.
 - O objeto `enemy`: ver os campos já descritos no construtor acima. Dois merecem destaque aqui:
   - `facingOffset: type.facingOffset || 0`: alguns modelos importados foram desenhados de frente para -Z em vez do +Z assumido pelo cálculo de direção de patrulha (ver `_animateLiving`); esse valor extra de rotação corrige isso por tipo, sem precisar reexportar o modelo.
   - `phase: Math.random() * Math.PI * 2`: uma fase aleatória por inimigo, usada tanto no bob de flutuação quanto no cálculo da posição de patrulha — sem ela, todo inimigo com a mesma `patrol.speed` oscilaria em perfeita sincronia, o que pareceria artificial.
@@ -148,7 +160,7 @@ export class EnemyManager {
   - O comentário explica por que cada clone tem seus próprios materiais: o loader já pinta cada tipo com sua cor (verde para o `dragging`, roxo para o `floating`) e devolve um clone com materiais independentes — assim, o fade-out de morte de **um** inimigo nunca "contamina" a opacidade de outra cópia do mesmo modelo.
 - `this.enemies.push(enemy)` e a segunda chamada a `this._applyOpacity(enemy)`: o inimigo entra na lista de simulação imediatamente (mesmo sem o modelo ainda carregado — a luz e a barra de HP já existem) e recebe sua opacidade inicial correta (provavelmente `0`, já que `nightFactor` começa em `0`).
 
-## `_buildHealthBar(enemy)` (linhas 106-141)
+## `_buildHealthBar(enemy)` (linhas 126-161)
 
 ```js
    _buildHealthBar(enemy) {
@@ -195,7 +207,7 @@ export class EnemyManager {
 - `fillGeometry`: a parte que efetivamente mostra o HP restante, com altura um pouco menor (`height * 0.72`) para parecer uma faixa "dentro" do fundo. `fillGeometry.translate(width / 2, 0, 0.001)` desloca a geometria para que seu pivô (ponto `0,0,0` local) passe a ficar na **borda esquerda** do retângulo, em vez do centro — e o pequeno deslocamento em Z (`0.001`) tira o plano exatamente do mesmo plano do fundo, evitando z-fighting. Depois, `fill.position.x = -width / 2` recoloca essa geometria já deslocada de volta na borda esquerda da barra (cancelando o deslocamento de `width/2` da translação, mas mantendo o pivô lá). O efeito combinado: quando `damage()` faz `enemy.barFill.scale.x = hp / maxHp`, a barra encolhe **a partir da direita**, mantendo a borda esquerda fixa — o que é a direção de leitura esperada para "quanto de vida resta" (começa cheia da esquerda, encolhe para a direita conforme o inimigo é ferido). `renderOrder = 11` (maior que o do fundo) garante que o preenchimento sempre desenhe por cima do fundo, mesmo estando os dois quase na mesma profundidade.
 - `barGroup.add(background, fill)`, depois anexa `barGroup` ao `enemy.group` e guarda as referências (`enemy.barGroup`, `enemy.barFill`) para uso posterior em `_applyOpacity`, `damage` e `_animateLiving`.
 
-## `setNightFactor(factor)` (linhas 143-152)
+## `setNightFactor(factor)` (linhas 163-172)
 
 ```js
    /**
@@ -212,7 +224,7 @@ export class EnemyManager {
 
 Chamado por `dayNightSystem.js` a cada frame com o progresso do ciclo dia/noite. `Math.min(1, Math.max(0, factor))` limita o valor recebido ao intervalo `[0, 1]`, por segurança (mesmo que o chamador já devesse mandar um valor nesse intervalo). Depois, repassa a mudança para todo inimigo vivo chamando `_applyOpacity`, que é o método que de fato lê `nightFactor` para decidir visibilidade/transparência — assim o body, a barra de HP e a luz pontual de todos os inimigos aparecem/desaparecem juntos, em sincronia com o anoitecer.
 
-## `_displayedOpacity(enemy)` (linhas 154-158)
+## `_displayedOpacity(enemy)` (linhas 174-178)
 
 ```js
    /** @param {object} enemy */
@@ -227,14 +239,14 @@ Calcula a opacidade final combinando **dois** fatores independentes:
 - `death`: `1` enquanto o inimigo está vivo (`!enemy.fading`); se estiver morrendo, decai linearmente de `1` para `0` ao longo de `ENEMY.fadeOutDuration` segundos (`1 segundo`, por `config.js`), usando `Math.max(..., 0)` para nunca ficar negativo depois que o tempo de fade já passou.
 - O retorno multiplica `death * this.nightFactor` — ou seja, um inimigo que está no meio do fade de morte **e** ao mesmo tempo o ciclo está virando para o dia desaparece pela combinação dos dois efeitos, nunca mais visível que o menor dos dois fatores permitiria.
 
-## `_applyOpacity(enemy)` (linhas 160-176)
+## `_applyOpacity(enemy)` (linhas 180-199)
 
 ```js
    /** @param {object} enemy */
    _applyOpacity(enemy) {
       const opacity = this._displayedOpacity(enemy);
       enemy.group.visible = opacity > 0.02;
-      enemy.light.intensity = ENEMY.pointLight.intensity * opacity;
+      enemy.light.intensity = enemy.fading ? 0 : ENEMY.pointLight.intensity * opacity;
 
       for (const material of enemy.materials) {
          material.transparent = opacity < 0.99;
@@ -253,11 +265,11 @@ Aplica a opacidade calculada acima a **todas** as partes visuais do inimigo:
 
 - `opacity = this._displayedOpacity(enemy)`: o valor combinado (morte × dia/noite).
 - `enemy.group.visible = opacity > 0.02`: esconde o grupo inteiro (modelo + luz + barra) quando a opacidade é praticamente zero — uma pequena margem (`0.02`, não `0`) evita manter o objeto "visível" render-wise com opacidade residual imperceptível, economizando o custo de desenhar algo que não se vê de qualquer forma.
-- `enemy.light.intensity = ENEMY.pointLight.intensity * opacity`: a luz pontual também se apaga proporcionalmente, em vez de simplesmente ligar/desligar — assim o brilho ao redor do inimigo desaparece suavemente junto com o corpo.
+- `enemy.light.intensity = enemy.fading ? 0 : ...`: a luz pontual se apaga proporcionalmente ao longo do ciclo dia/noite, em vez de simplesmente ligar/desligar — assim o brilho ao redor do inimigo aparece suavemente com o anoitecer. O ramo `enemy.fading ? 0` corta a luz de uma vez assim que o inimigo começa a morrer, que é o que o antigo `group.remove(enemy.light)` do `_startDeath` fazia; dirigir a intensidade em vez de mexer no grafo de cena é o que mantém a contagem de luzes fixa (ver a seção do `_spawn`).
 - O primeiro laço (`for (const material of enemy.materials)`) ajusta cada material do modelo: `transparent = opacity < 0.99` liga o blending de transparência do three.js só quando necessário (deixá-lo sempre ligado tem custo de render e pode gerar artefatos de ordenação em objetos totalmente opacos), e `opacity = opacity` aplica o valor em si.
 - O segundo laço faz o mesmo para os dois meshes da barra de HP (fundo e preenchimento), percorrendo `enemy.barGroup` com `traverse` e filtrando só meshes (`if (!child.isMesh) return`) — assim a barra desaparece/aparece em sincronia com o corpo do inimigo.
 
-## `checkHit(point)` (linhas 178-195)
+## `checkHit(point)` (linhas 201-218)
 
 ```js
    /**
@@ -289,7 +301,7 @@ Chamado por `ProjectileManager` a cada frame, para cada projétil ativo, com a p
 - O comentário do método explica por que devolve o **primeiro** em vez do **mais próximo**: como os inimigos não podem se sobrepor (cada um bloqueia o espaço de patrulha do outro, via `resolvePlayerMovement`/`_blocksPlayerAt` aplicado também entre eles indiretamente pelo posicionamento manual em `config.js`), nunca há mais de um inimigo dentro do alcance de um mesmo ponto ao mesmo tempo — então não existe ambiguidade a resolver escolhendo o mais próximo.
 - Se nenhum inimigo bate, devolve `null`.
 
-## `resolvePlayerMovement(playerPosition, desiredMovement)` (linhas 197-224)
+## `resolvePlayerMovement(playerPosition, desiredMovement)` (linhas 220-247)
 
 ```js
    /**
@@ -331,7 +343,7 @@ Chamado por `ProjectileManager` a cada frame, para cada projétil ativo, com a p
 
 O comentário do método deixa explícito o modelo geométrico usado: cada inimigo bloqueia como um círculo horizontal simples, de raio igual a `hitRadius` do próprio inimigo **mais** `PLAYER.radius` do jogador — e que este é, por design, um **segundo passe** sobre o que as paredes já permitiram, para que o jogador continue conseguindo deslizar ao longo de uma parede mesmo quando também há um inimigo no caminho.
 
-## `_blocksPlayerAt(playerPosition, offsetX, offsetZ)` (linhas 226-242)
+## `_blocksPlayerAt(playerPosition, offsetX, offsetZ)` (linhas 249-265)
 
 ```js
    /** True if the player, offset by (offsetX, offsetZ), would overlap an alive enemy. */
@@ -361,7 +373,7 @@ O comentário do método deixa explícito o modelo geométrico usado: cada inimi
 - `dx * dx + dz * dz < minDistance * minDistance`: compara distâncias **ao quadrado** em vez de usar `Math.sqrt`/`distanceTo` — equivalente matematicamente, mas evita a raiz quadrada (mais cara) numa checagem que roda para todo inimigo, em ambos os eixos, a cada frame.
 - Devolve `true` no primeiro inimigo que colide (bloqueio encontrado), ou `false` se nenhum colidir.
 
-## `_patrolPosition(enemy, time)` (linhas 244-258)
+## `_patrolPosition(enemy, time)` (linhas 267-281)
 
 ```js
    /**
@@ -388,7 +400,7 @@ Função pura (não lê/grava estado além dos parâmetros) que calcula a posiç
 - `offset = Math.sin(angle) * enemy.patrol.radius`: o deslocamento atual, em metros, a partir do centro — uma onda senoidal entre `-radius` e `+radius`, ou seja, um vaivém contínuo (nunca para abruptamente nas pontas, ao contrário de um movimento linear com reversão instantânea).
 - O `return`: aplica esse `offset` só no eixo configurado em `patrol.axis` (`'x'` ou `'z'`) e mantém o outro eixo fixo no centro — por isso cada spawn em `config.js` só precisa dizer "patrulha ao longo de X" ou "ao longo de Z", nunca os dois ao mesmo tempo (é sempre um vaivém em linha reta sobre um único eixo, dimensionado manualmente para não bater numa parede/borda — ver os comentários ao lado de cada spawn em `config.js`).
 
-## `_turnToward(enemy, targetAngle, delta)` (linhas 260-272)
+## `_turnToward(enemy, targetAngle, delta)` (linhas 283-295)
 
 ```js
    /**
@@ -412,7 +424,7 @@ Função pura (não lê/grava estado além dos parâmetros) que calcula a posiç
 - `enemy.group.rotation.y = current + Math.max(-maxStep, Math.min(maxStep, diff))`: aplica no máximo `maxStep` radianos de giro, na direção de `diff` (`Math.min`/`Math.max` encaixam o passo real dentro de `[-maxStep, maxStep]`) — ou seja, se o alvo está a uma diferença angular menor que `maxStep`, o inimigo chega lá neste frame; senão, só se aproxima gradualmente.
 - O comentário (e o do `ENEMY.turnRate` em `config.js`) explica a razão de existir esse limite: sem ele, uma patrulha do tipo "vaivém" (`'line'`, no sentido de ida-e-volta sobre um eixo) que inverte de direção no meio do trajeto faria o modelo girar 180° **instantaneamente**, o que no vídeo lido pelo olho parece um giro irreal (um "spin" de bonequinho de brinquedo), e não um inimigo virando-se de fato.
 
-## `damage(enemy)` (linhas 274-282)
+## `damage(enemy)` (linhas 297-305)
 
 ```js
    /** Applies one hit of damage; starts the death fade once HP runs out. */
@@ -433,22 +445,22 @@ Chamado por `ProjectileManager` (`this.enemyManager.damage(hitEnemy)`) quando `c
 - `enemy.barFill.scale.x = Math.max(enemy.hp, 0) / enemy.maxHp`: atualiza a escala horizontal do preenchimento da barra de HP para a fração de vida restante — graças à geometria montada em `_buildHealthBar` (pivô na borda esquerda), essa escala encolhe a barra a partir da direita, sem deslocar sua borda esquerda. `Math.max(enemy.hp, 0)` evita uma escala negativa caso `hp` já tenha ficado abaixo de zero.
 - `if (enemy.hp <= 0) this._startDeath(enemy);`: ao esgotar o HP, inicia a sequência de morte.
 
-## `_startDeath(enemy)` (linhas 284-289)
+## `_startDeath(enemy)` (linhas 307-314)
 
 ```js
    _startDeath(enemy) {
       enemy.fading = true;
-      enemy.group.remove(enemy.light);
+      this._applyOpacity(enemy);
 
       if (this.onEnemyDefeated) this.onEnemyDefeated(enemy.group.position.clone());
    }
 ```
 
 - `enemy.fading = true`: liga a flag que faz `update()` (abaixo) passar a tratar esse inimigo como "morrendo" em vez de animá-lo normalmente, e que todos os outros métodos (`checkHit`, `_blocksPlayerAt`, `damage`) já usam para ignorá-lo.
-- `enemy.group.remove(enemy.light)`: desliga a luz pontual imediatamente (em vez de deixá-la fazendo parte do fade gradual de opacidade) — uma vez morto, o inimigo não deveria continuar iluminando a área enquanto desaparece.
+- `this._applyOpacity(enemy)`: desliga a luz pontual imediatamente, em vez de deixá-la fazendo parte do fade gradual — uma vez morto, o inimigo não deveria continuar iluminando a área enquanto desaparece. Antes isso era `enemy.group.remove(enemy.light)`; agora é só uma reavaliação da opacidade, porque `enemy.fading` já está ligado e o ramo correspondente em `_applyOpacity` zera a intensidade. **Nenhuma alteração no grafo de cena**, pelo motivo explicado no `_spawn`.
 - `if (this.onEnemyDefeated) this.onEnemyDefeated(enemy.group.position.clone());`: se `main.js` registrou o callback, ele é chamado com uma **cópia** (`.clone()`) da posição atual do grupo — uma cópia, não a referência viva, porque o grupo continua existindo e potencialmente se movendo (ou sendo removido) depois disso, e `main.js` usa essa posição para decidir onde a chave aparece (`keyManager.spawnKeyAt(position)`), que precisa de um valor estável e independente do que acontece com o inimigo a partir daqui.
 
-## `update(delta, camera)` (linhas 291-305)
+## `update(delta, camera)` (linhas 316-330)
 
 ```js
    /** @param {number} delta @param {THREE.Camera} camera used to billboard every HP bar towards it */
@@ -475,7 +487,7 @@ Chamado uma vez por frame por `main.js` (`enemyManager.update(delta, cameraManag
 - Para cada inimigo: se está em fade (`enemy.fading`), avança o fade (`_advanceFade`) e, se esse método sinalizar que o fade terminou (retorno `true`), remove o inimigo da lista com `splice` — depois disso o inimigo não existe mais em lugar nenhum (nem na cena, nem na lista). `continue` pula a animação normal para esse inimigo neste frame.
 - Senão (inimigo vivo), chama `_animateLiving`, que cuida do bob, da patrulha, do giro e do billboard da barra de HP.
 
-## `_advanceFade(enemy, delta)` (linhas 307-315)
+## `_advanceFade(enemy, delta)` (linhas 332-345)
 
 ```js
    /** Advances a dying enemy's fade; returns true once it's fully gone and should be dropped. */
@@ -490,11 +502,30 @@ Chamado uma vez por frame por `main.js` (`enemyManager.update(delta, cameraManag
 ```
 
 - `enemy.fadeElapsed += delta`: avança o cronômetro de fade deste inimigo especificamente (cada inimigo tem o seu, iniciado em `0` no construtor de `_spawn`).
+- `this.scene.remove(enemy.group)`: **só o corpo sai da cena.** A luz pontual dele fica, com intensidade zero, de propósito — removê-la mudaria a contagem de luzes e dispararia justamente a recompilação que esse arranjo existe para evitar (ver `_spawn`). Quatro luzes mortas custam quatro multiplicações por zero por fragmento; um relink da cena inteira custa centenas de milissegundos.
 - `this._applyOpacity(enemy)`: recalcula e aplica a opacidade (que, com `fading = true`, agora decai conforme `_displayedOpacity` já descrito) — é essa chamada, frame a frame, que produz o efeito visual de desaparecer gradualmente, em vez de sumir de uma vez.
 - `if (enemy.fadeElapsed < ENEMY.fadeOutDuration) return false;`: enquanto o tempo de fade (1 segundo, por config) não tiver decorrido, o inimigo continua existindo (ainda visível, parcialmente transparente) — devolve `false` para `update()` saber que ainda não deve remover da lista.
 - Quando o tempo se esgota: `this.scene.remove(enemy.group)` finalmente tira o grupo (modelo + barra de HP; a luz já havia sido removida em `_startDeath`) da cena, e devolve `true`, sinal para `update()` fazer o `splice` que o tira também da lista `this.enemies`.
 
-## `_animateLiving(enemy, camera, delta)` (linhas 317-349)
+## `_placeLight(enemy)` (linhas 347-354)
+
+```js
+   _placeLight(enemy) {
+      enemy.light.position.set(
+         enemy.group.position.x,
+         enemy.group.position.y + enemy.lightHeight,
+         enemy.group.position.z,
+      );
+   }
+```
+
+O preço de a luz morar na cena em vez de no grupo: ela não herda mais transformação nenhuma, então precisa ser carregada à mão. Chamado uma vez no `_spawn` e a cada frame no fim do `_animateLiving`.
+
+O deslocamento é puramente vertical, e isso não é detalhe: o grupo do inimigo só gira em torno de Y (é o que `_turnToward` escreve), e uma rotação em Y não mexe num deslocamento em Y. Por isso uma soma simples basta, sem precisar aplicar o quaternion do grupo.
+
+Inimigos em fade não passam por aqui — `update` pula o `_animateLiving` deles — mas isso é inofensivo, porque a luz já está com intensidade zero nesse ponto.
+
+## `_animateLiving(enemy, camera, delta)` (linhas 356-392)
 
 ```js
    /** Float bob, patrol movement + facing, and HP bar billboarding for a still-alive enemy. */

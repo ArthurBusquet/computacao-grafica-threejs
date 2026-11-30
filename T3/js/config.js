@@ -549,11 +549,11 @@ export const SHADERS = {
     // produced by the fragment shader, so extra triangles buy nothing.
     // Used as widthSegments, and halved for heightSegments.
     segments: 48,
-    // fBm octaves. Clouds get one more than the nebula because they are the
-    // thing the player actually looks at; each octave is a full extra
-    // valueNoise() call per fragment.
-    cloudOctaves: 4,
-    nebulaOctaves: 3,
+    // fBm octaves for the clouds - the only fBm left in the sky. Each one
+    // is a full extra valueNoise() call (4 hashes) per fragment, and the
+    // fourth contributed an amplitude of 1/16, about 6% of the total: a
+    // softer cloud edge for 16% of the whole sky budget. Dropped to 3.
+    cloudOctaves: 3,
     day: {
       horizonColor: 'rgb(188, 214, 238)',
       zenithColor: 'rgb(74, 142, 214)',
@@ -573,7 +573,6 @@ export const SHADERS = {
     night: {
       horizonColor: 'rgb(14, 20, 44)',
       zenithColor: 'rgb(4, 6, 18)',
-      nebulaColor: 'rgb(46, 60, 120)',
       moonColor: 'rgb(198, 214, 255)',
       // Star cells per unit of direction space. The visible sky crosses
       // about 4 * PI * density^2 cells, so 110 gives ~152k candidate cells.
