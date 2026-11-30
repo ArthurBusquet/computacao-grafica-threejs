@@ -545,30 +545,30 @@ export const SHADERS = {
     // The dome follows the camera every frame (see SkyDome.update), so this
     // is a radius around the player, not around the origin.
     radius: 900,
+    // How many clouds the daytime sky holds. buildCloudDiscs lays them out
+    // at startup, five discs each, and the shader loops over the result - so
+    // this is also the performance dial of the day shader: each cloud is
+    // about 90 scalar operations per sky fragment that falls inside the
+    // cloud band. Raising it far also eats fragment uniform vectors, which
+    // WebGL2 only guarantees 224 of.
+    cloudCount: 10,
     // Sphere tessellation. Low on purpose: every bit of visible detail is
     // produced by the fragment shader, so extra triangles buy nothing.
     // Used as widthSegments, and halved for heightSegments.
     segments: 48,
-    // fBm octaves for the clouds - the only fBm left in the sky. Each one
-    // is a full extra valueNoise() call (4 hashes) per fragment, and the
-    // fourth contributed an amplitude of 1/16, about 6% of the total: a
-    // softer cloud edge for 16% of the whole sky budget. Dropped to 3.
-    cloudOctaves: 3,
     day: {
       horizonColor: 'rgb(188, 214, 238)',
       zenithColor: 'rgb(74, 142, 214)',
       cloudColor: 'rgb(252, 252, 255)',
       sunColor: 'rgb(255, 244, 214)',
-      // Noise cutoff that separates cloud from clear sky: higher means less
-      // cloud. 0.46 leaves roughly half the sky open.
-      cloudCover: 0.46,
-      // How many noise features fit across the sky. Larger values give
-      // smaller, more numerous clouds.
-      cloudScale: 1.6,
-      // Drift in noise units per second. A cloud feature is about one unit
-      // across, so 0.03 crosses its own width in ~33 s - clearly moving if
-      // you look up, still not distracting while playing.
-      cloudSpeed: 0.03,
+      // Cutoff on the summed disc field that separates cloud from clear
+      // sky. A lone puff peaks at 1.0 in its middle and overlapping ones
+      // stack well past that, so raising this shrinks and tightens every
+      // cloud; lowering it swells them until the puffs merge into one
+      // mass, losing the notch between the bumps. There are ten clouds of
+      // five discs each, hard-coded in the day shader - that profile is sky
+      // geometry, not tuning, and the comment there explains its shape.
+      cloudCover: 0.28,
     },
     night: {
       horizonColor: 'rgb(14, 20, 44)',
@@ -579,15 +579,11 @@ export const SHADERS = {
       starDensity: 110,
       // Fraction of those cells that actually hold a star: ~8000 stars.
       starCoverage: 0.055,
-      // Star core radius in cell-local units. One cell spans 1/density
-      // radians (~0.52 degrees here), so 0.18 is about 1.7 pixels at 1080p
-      // and a 60-degree FOV - small enough to read as a star, large enough
-      // not to alias into flicker.
+      // Star radius, measured from the centre of its cell in cell-local
+      // units. One cell spans 1/density radians (~0.52 degrees here), so
+      // 0.18 is about 1.7 pixels at 1080p and a 60-degree FOV - small
+      // enough to read as a star, large enough not to alias into flicker.
       starSize: 0.18,
-      // Radians per second of the twinkle oscillation (~2.9 s period). Each
-      // star gets its own phase from its cell hash, so they never pulse
-      // together.
-      twinkleSpeed: 2.2,
     },
     // The visible sun and moon are separate billboard objects, not discs
     // inside either dome's shader. They have to be: the sun sets while the

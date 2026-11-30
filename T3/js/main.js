@@ -181,7 +181,9 @@ function render() {
    // Last, and after cameraManager: the dome re-centres on wherever the
    // active camera ended up this frame, and animates off its own
    // accumulator rather than touching the shared clock.
-   skyDome.update(delta, cameraManager.getActiveCamera());
+   // No delta: the domes are static now, only their position follows the
+   // camera.
+   skyDome.update(cameraManager.getActiveCamera());
    // Integrates the frame delta rather than adding a fixed step, so the
    // ripples run at the same speed whatever the frame rate.
    waterSurface.update(delta);
