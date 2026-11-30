@@ -35,6 +35,15 @@ export class DayNightSystem {
       this.t = 0;
       this.target = 0;
 
+      /**
+       * Set via setPhaseListener(): called with (dusk, sunPosition) every
+       * time the hour changes, so the animated sky can ride the same curve
+       * this system already uses for the sun and the ambient colour instead
+       * of interpolating its own. Null until something subscribes.
+       * @type {((dusk: number, sunPosition: THREE.Vector3) => void)|null}
+       */
+      this.onPhaseChange = null;
+
       this.sun = new THREE.DirectionalLight(DAY_SUN, LIGHTING.day.sunIntensity);
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(LIGHTING.shadowMapSize, LIGHTING.shadowMapSize);
@@ -77,6 +86,19 @@ export class DayNightSystem {
       this.target = this.target < 0.5 ? 1 : 0;
    }
 
+   /**
+    * Subscribes to the day/night phase, and fires the listener once right
+    * away with the current value. That immediate call matters: the
+    * constructor runs _apply() before main.js has had a chance to wire
+    * anything up, so a listener that only waited for the next change would
+    * show the wrong sky until the player first pressed 'H'.
+    * @param {(dusk: number, sunPosition: THREE.Vector3) => void} listener
+    */
+   setPhaseListener(listener) {
+      this.onPhaseChange = listener;
+      listener(this.t * this.t, this.sun.position);
+   }
+
    /** @param {number} delta seconds */
    update(delta) {
       if (this.t !== this.target) {
@@ -112,6 +134,11 @@ export class DayNightSystem {
       this.enemyManager.setNightFactor(night);
 
       this.clockLabel.textContent = `Horário: ${formatClock(t)}`;
+
+      // `dusk` rather than `t`, so the sky holds its daylight through the
+      // first part of the lapse and then darkens quickly - the same curve
+      // the sun intensity and the ambient colour above already follow.
+      if (this.onPhaseChange) this.onPhaseChange(dusk, this.sun.position);
    }
 }
 

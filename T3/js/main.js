@@ -11,6 +11,10 @@ import { EnemyManager } from './systems/enemyManager.js';
 import { KeyManager } from './systems/keyManager.js';
 import { PortalSystem } from './systems/portalSystem.js';
 import { DayNightSystem } from './systems/dayNightSystem.js';
+import { SkyDome } from './shaders/skyDome.js';
+import { WaterSurface } from './shaders/waterSurface.js';
+import { TorchSystem } from './shaders/torchSystem.js';
+import { buildTorchPlacements } from './shaders/torchPlacements.js';
 import { buildCastle } from './world/castle.js';
 import { buildEnvironment, rescuePlayerFromMoat } from './world/environment.js';
 import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS } from './config.js';
@@ -39,6 +43,7 @@ const dayNightSystem = new DayNightSystem(scene, enemyManager);
 const keyManager = new KeyManager(scene, collisionSystem);
 const projectileManager = new ProjectileManager(scene, collisionSystem, enemyManager);
 const weaponSystem = new WeaponSystem(cameraManager.camera, projectileManager);
+const skyDome = new SkyDome(scene);
 
 // A key only exists once the enemy that was carrying it is gone.
 enemyManager.onEnemyDefeated = (position) => keyManager.spawnKeyAt(position);
@@ -48,7 +53,24 @@ cameraManager.setEnemyManager(enemyManager);
 
 const castle = buildCastle(scene, collisionSystem, doorSystem);
 const environment = buildEnvironment(scene, groundPlane);
+// Second on purpose: buildEnvironment sets up the flat recoloured plane
+// that the water shader replaces, and WaterSurface hides it.
+const waterSurface = new WaterSurface(scene, groundPlane);
 const portalSystem = new PortalSystem(castle);
+// After the portal, because four of the seventeen torches are placed from
+// the pedestals' actual world positions rather than from hard-coded
+// coordinates - see shaders/torchPlacements.js.
+const torchSystem = new TorchSystem(scene, buildTorchPlacements(portalSystem));
+
+// The sky (its two domes, plus the sun and moon objects travelling over
+// them) and the water both ride DayNightSystem's own phase curve, so
+// nothing in the scene can drift out of step with the light. Fires
+// immediately on subscribing, so the morning sky and a morning-coloured
+// moat are already correct on frame one.
+dayNightSystem.setPhaseListener((dusk, sunPosition) => {
+   skyDome.setPhase(dusk);
+   waterSurface.setPhase(dusk, sunPosition);
+});
 
 collisionSystem.registerFloor(groundPlane);
 collisionSystem.registerGroup(castle);
@@ -156,6 +178,18 @@ function render() {
    keyManager.update(delta, cameraManager.camera.position);
    portalSystem.update(delta, cameraManager.camera.position, keyManager);
    dayNightSystem.update(delta);
+   // Last, and after cameraManager: the dome re-centres on wherever the
+   // active camera ended up this frame, and animates off its own
+   // accumulator rather than touching the shared clock.
+   skyDome.update(delta, cameraManager.getActiveCamera());
+   // Integrates the frame delta rather than adding a fixed step, so the
+   // ripples run at the same speed whatever the frame rate.
+   waterSurface.update(delta);
+   // Deliberately NOT handed the shared clock above: Fire.update() in
+   // libs/ calls clock.update() itself, which would shorten the delta every
+   // other system reads. The camera position is what decides which torches
+   // currently hold one of the pooled point lights.
+   torchSystem.update(delta, cameraManager.camera.position);
 
    renderer.render(scene, cameraManager.getActiveCamera());
 }

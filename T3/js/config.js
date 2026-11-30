@@ -417,7 +417,23 @@ export const ENEMY = {
  */
 export const KEY = {
   radius: 0.22,
-  emissiveIntensity: 0.9,
+  emissiveIntensity: 0.6,
+  // Colour of the specular highlight. This is the value that actually makes
+  // the keys look polished, and leaving it out is why they used to look
+  // flat: MeshPhongMaterial defaults `specular` to 0x111111 - "very dark
+  // grey", 6.7% - so the highlight was there all along at a brightness
+  // nobody could see, and raising `shininess` only made that invisible
+  // highlight tighter. White, not the key's own colour, because a glassy
+  // bead highlights white while a tinted one would read as metal.
+  specularColor: 'rgb(255, 255, 255)',
+  // Blinn-Phong exponent. It does two things at once in three's BRDF, which
+  // normalises by (shininess / 2 + 1): raising it both tightens the
+  // highlight and makes its peak brighter. At 180 the peak lands around 7x
+  // full white (so the core blows out, which is what "polished" looks like)
+  // and the spot spans about 10 degrees of reflected angle - against a key
+  // that subtends 8.4 degrees at 3 m, that is a clear glint up close and a
+  // bright dot from across the courtyard.
+  shininess: 180,
   pickupDistance: 1.6,
   bobAmplitude: 0.15,
   bobSpeed: 2,
@@ -514,4 +530,251 @@ export const DOOR = {
   openSpeed: 6,
   leafThickness: 0.14,
   openAngle: Math.PI / 2,
+};
+
+// ---------------------------------------------------------------------------
+// Shader-based materials (Etapa 3). One block per shader, so the modules in
+// js/shaders/ hold no loose constants of their own.
+// ---------------------------------------------------------------------------
+export const SHADERS = {
+  sky: {
+    // Radius of both skyspheres. Two hard constraints:
+    //  - it must stay below CAMERA.far (1000) or the dome gets clipped away;
+    //  - it must stay above half the water plane's extent, otherwise the
+    //    far edge of the water pokes out past the horizon.
+    // The dome follows the camera every frame (see SkyDome.update), so this
+    // is a radius around the player, not around the origin.
+    radius: 900,
+    // Sphere tessellation. Low on purpose: every bit of visible detail is
+    // produced by the fragment shader, so extra triangles buy nothing.
+    // Used as widthSegments, and halved for heightSegments.
+    segments: 48,
+    // fBm octaves. Clouds get one more than the nebula because they are the
+    // thing the player actually looks at; each octave is a full extra
+    // valueNoise() call per fragment.
+    cloudOctaves: 4,
+    nebulaOctaves: 3,
+    day: {
+      horizonColor: 'rgb(188, 214, 238)',
+      zenithColor: 'rgb(74, 142, 214)',
+      cloudColor: 'rgb(252, 252, 255)',
+      sunColor: 'rgb(255, 244, 214)',
+      // Noise cutoff that separates cloud from clear sky: higher means less
+      // cloud. 0.46 leaves roughly half the sky open.
+      cloudCover: 0.46,
+      // How many noise features fit across the sky. Larger values give
+      // smaller, more numerous clouds.
+      cloudScale: 1.6,
+      // Drift in noise units per second. A cloud feature is about one unit
+      // across, so 0.03 crosses its own width in ~33 s - clearly moving if
+      // you look up, still not distracting while playing.
+      cloudSpeed: 0.03,
+    },
+    night: {
+      horizonColor: 'rgb(14, 20, 44)',
+      zenithColor: 'rgb(4, 6, 18)',
+      nebulaColor: 'rgb(46, 60, 120)',
+      moonColor: 'rgb(198, 214, 255)',
+      // Star cells per unit of direction space. The visible sky crosses
+      // about 4 * PI * density^2 cells, so 110 gives ~152k candidate cells.
+      starDensity: 110,
+      // Fraction of those cells that actually hold a star: ~8000 stars.
+      starCoverage: 0.055,
+      // Star core radius in cell-local units. One cell spans 1/density
+      // radians (~0.52 degrees here), so 0.18 is about 1.7 pixels at 1080p
+      // and a 60-degree FOV - small enough to read as a star, large enough
+      // not to alias into flicker.
+      starSize: 0.18,
+      // Radians per second of the twinkle oscillation (~2.9 s period). Each
+      // star gets its own phase from its cell hash, so they never pulse
+      // together.
+      twinkleSpeed: 2.2,
+    },
+    // The visible sun and moon are separate billboard objects, not discs
+    // inside either dome's shader. They have to be: the sun sets while the
+    // moon rises, so both are on screen during exactly the window where the
+    // two domes are cross-fading, and a disc drawn inside the day dome's
+    // shader would fade out together with that dome.
+    bodies: {
+      // Distance from the camera. Comfortably inside sky.radius so the domes
+      // never cover them, and far enough out that a tower or a wall between
+      // the player and the horizon still occludes them.
+      distance: 850,
+      // Fraction of the quad's half-width taken by the solid disc; the rest
+      // is halo. Also the term that converts an angular radius into a quad
+      // size - see SkyDome._createBody.
+      discEdge: 0.42,
+      // Elevation band, as the direction's y component, over which a body
+      // fades as it meets the horizon (-0.05 .. 0.10 is about -2.9 to 5.7
+      // degrees). It reaches just *below* 0 because there is no terrain out
+      // at `distance` to hide a body, so the fade has to be what removes
+      // it; letting it dip slightly under the skyline while already dim
+      // reads as atmospheric extinction rather than as a disc switching
+      // off. Widening this band is what makes the sunset longer, up to the
+      // ceiling set by LIGHTING.transitionDuration (4 s for the whole
+      // lapse, so the sun has only a fraction of a second at the horizon).
+      fadeFrom: -0.05,
+      fadeTo: 0.1,
+      sun: {
+        // Starts on LIGHTING.day's own elevation and azimuth, so at 10:00
+        // the disc sits exactly where the shadow-casting light is. The
+        // azimuth then tracks that light's sweep (52 -> 228, so 232 is
+        // within a few degrees of it) and only the elevation parts company,
+        // because the light deliberately stays high to keep cast shadows
+        // readable while the sun has to genuinely set. Azimuth 232 is the
+        // west, opposite the ~52 the comment on LIGHTING.day calls east.
+        startElevation: 58,
+        endElevation: -5,
+        startAzimuth: 52,
+        endAzimuth: 232,
+        color: 'rgb(255, 246, 220)',
+        // Angular radius in radians (~2.6 degrees). Far larger than the real
+        // 0.0047, which would render as a single dim pixel.
+        angularRadius: 0.045,
+        glow: 0.55,
+      },
+      moon: {
+        // Rises in the east - the same side the sun came up on - clearing
+        // the horizon just as the sun drops below it on the opposite side.
+        // The azimuth barely moves: over a 4 s lapse the motion that reads
+        // is the climb, not a sweep across the sky.
+        startElevation: -6,
+        endElevation: 14,
+        startAzimuth: 48,
+        endAzimuth: 48,
+        color: 'rgb(214, 226, 255)',
+        angularRadius: 0.05,
+        glow: 0.35,
+      },
+    },
+  },
+  water: {
+    // Side of the square water plane. Has to stay below 2 * sky.radius
+    // (1800) or its far edge pokes out past the horizon; 1500 keeps the
+    // skyline clean from anywhere on the map.
+    size: 1500,
+    // Resolution of the off-screen reflection target. This is the cost
+    // knob of the whole shader: the entire scene - castle, both sky domes,
+    // enemies - is rendered a second time at this size every frame.
+    textureSize: 512,
+    // Document-relative, the same way ENEMY.types.*.modelPath is:
+    // TextureLoader resolves against T3.html, not against the module.
+    normalMapUrl: '../assets/textures/NormalMapping/waternormals.jpg',
+    // The shader's `size` uniform: how often the normal map tiles. It is
+    // sampled as worldXZ * size / 103, so the pattern repeats every
+    // 103 / size metres. The repo's ocean example leaves this at 1.0 - one
+    // wave every 103 m, which across a moat a few metres wide is a single
+    // flat normal and reads as glass. 28 repeats every ~3.7 m, which is
+    // ripple-sized at the distance the player actually stands.
+    rippleScale: 28,
+    // Units of shader `time` per second. With rippleScale above, the
+    // dominant noise layer drifts at ~0.13 m/s: a moat is standing water,
+    // not a river.
+    flowSpeed: 0.6,
+    // How far the ripple normal bends the reflection lookup. The shader
+    // term is normal.xz * (0.001 + 1 / distance) * distortionScale, so it
+    // grows sharply up close - the example's 3.7 is tuned for an ocean seen
+    // from far away and dissolves into noise at the 2-5 m a player stands
+    // from a moat.
+    distortionScale: 1.8,
+    // Water has its own colour ramp instead of reading LIGHTING's: the
+    // colour of water is an art choice, and keeping it separate means
+    // retuning the moat never disturbs the scene lighting.
+    day: {
+      waterColor: 'rgb(18, 54, 62)',
+      sunColor: 'rgb(255, 246, 225)',
+    },
+    night: {
+      waterColor: 'rgb(6, 14, 26)',
+      sunColor: 'rgb(150, 178, 235)',
+    },
+  },
+  torch: {
+    flameTextureUrl: '../assets/textures/fire.png',
+
+    // --- The flame -------------------------------------------------------
+    // World height of the flame volume, and its width/depth as a fraction
+    // of that height. A hand torch, not the example's 3 m bonfire.
+    flameHeight: 0.36,
+    flameWidthFactor: 0.42,
+    // THE critical value of this whole block. Fire's `fireScale` is not the
+    // flame's size - it is the ray-march step length, in WORLD units, used
+    // as rayLen = 0.0288 * length(fireScale) and taken 20 times. Keeping it
+    // at this ratio of the mesh scale reproduces the example's own
+    // proportion, which holds the marched distance at 0.50x the box
+    // diagonal no matter how small the flame gets. Leaving the library
+    // default (1, 2.5, 1) instead would march 1.65 m through a 0.36 m
+    // flame - four times past it - and the flame would barely render.
+    // 0.866 is |(1, 2.5, 1)| / |(1, 3, 1)|, straight from the example.
+    rayScaleRatio: 0.866,
+    // Turbulence: how far the noise displaces the flame sideways. The
+    // shader's own default is 1.3, tuned for a bonfire; a torch licks less.
+    flameMagnitude: 1.1,
+    // Pushes the flame box down into the cup so its base is hidden by the
+    // rim instead of floating a centimetre above it.
+    flameSink: 0.03,
+    // Only exists to give the shader's `color` uniform a value instead of
+    // the null it ships with. It has no visible effect: `color` is declared
+    // in the fragment shader and never read, so the flame's colour comes
+    // entirely from fire.png. See TorchSystem._createFlame.
+    flameTint: 'rgb(255, 170, 80)',
+
+    // --- The asset -------------------------------------------------------
+    // Imported wall-bracket torch. Measured off the file: 0.63 units along
+    // Y (its longest axis), 0.09 across X, 0.22 across Z, with the mounting
+    // plate at the back (Z ~ -0.11, spanning the lower middle of the model)
+    // and the basket at the top front. It is already authored with the arm
+    // reaching towards +Z, which is exactly the direction
+    // torchPlacements.js assumes, so it needs no corrective rotation.
+    modelPath: 'models/enemies/torch/torch.obj',
+    // Total world height. loadObjModel rescales the longest axis to this
+    // and leaves the model standing on its own local y = 0, so a
+    // placement's `y` is where the bottom of the bracket sits - the plate
+    // meets the wall between y + 0.09 and y + 0.36, and the basket ends up
+    // at y + 0.56.
+    height: 0.6,
+    // Flat colour painted over the model by loadObjModel. Only visible
+    // while textureUrl is null; with a texture the colour is reset to white
+    // so it does not tint the image.
+    modelColor: 'rgb(92, 76, 58)',
+    // The model carries 2966 UVs and references a torch.mtl that is not in
+    // the repository. Point this at the texture image to put them to use;
+    // null keeps the flat colour above. See TorchSystem._applyTexture.
+    textureUrl: null,
+    // Where the flame sits, as fractions of `height`, measured off the
+    // model: the basket rim is the very top of the bounding box, and the
+    // basket's centre sits 0.103 of the height forward of the plate. These
+    // are config rather than read from the geometry because the flame has
+    // to be placed before the asynchronous load delivers anything.
+    basketHeightFactor: 0.93,
+    basketDepthFactor: 0.103,
+
+    // --- The point light -------------------------------------------------
+    light: {
+      color: 'rgb(255, 160, 70)',
+      intensity: 2.2,
+      // The light's own physical reach, in metres.
+      distance: 7,
+      // Size of the light pool. The assignment wants a light per torch and
+      // there are 17 of them, but three.js evaluates every point light in
+      // the scene per fragment on every Lambert surface - and the enemies
+      // already contribute 4 and the portal up to 4 more. So a fixed pool
+      // this size is reassigned to whichever torches are nearest. This is
+      // the performance knob of the fire: raising it costs every lit
+      // surface in the castle, lowering it means fewer torches cast a pool
+      // of light at once (their flames are unaffected either way, being
+      // self-lit). It must stay constant at runtime - see the comment on
+      // TorchSystem._createLightPool for why toggling would be worse.
+      maxActive: 8,
+      // Camera distances over which a pooled light fades out, so a light
+      // is already dark by the time it gets handed to a different torch.
+      // Both are much larger than `distance` above on purpose: a torch's
+      // pool of light is still visible from far beyond the torch itself.
+      fadeStart: 13,
+      fadeEnd: 19,
+      // Seconds between light-assignment passes. Ranking 17 torches a few
+      // times a second is plenty, and it keeps the sort off the frame path.
+      updateInterval: 0.2,
+    },
+  },
 };
