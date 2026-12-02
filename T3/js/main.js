@@ -17,7 +17,8 @@ import { TorchSystem } from './shaders/torchSystem.js';
 import { buildTorchPlacements } from './shaders/torchPlacements.js';
 import { buildCastle } from './world/castle.js';
 import { buildEnvironment, rescuePlayerFromMoat } from './world/environment.js';
-import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS } from './config.js';
+import { PlayerHealth } from './systems/playerHealth.js';
+import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS, PLAYER_HEALTH } from './config.js';
 
 /**
  * Entry point of the FPAA prototype. Its only responsibility is to create
@@ -43,6 +44,11 @@ const dayNightSystem = new DayNightSystem(scene, enemyManager);
 const keyManager = new KeyManager(scene, collisionSystem);
 const projectileManager = new ProjectileManager(scene, collisionSystem, enemyManager);
 const weaponSystem = new WeaponSystem(cameraManager.camera, projectileManager);
+const playerHealth = new PlayerHealth();
+enemyManager.projectileManager = projectileManager;
+projectileManager.onPlayerHit = () => {
+   playerHealth.damage(weaponSystem.isShieldRaised() ? PLAYER_HEALTH.shieldDamage : PLAYER_HEALTH.hitDamage);
+};
 const skyDome = new SkyDome(scene);
 
 // A key only exists once the enemy that was carrying it is gone.
@@ -92,11 +98,14 @@ instructions.add('Mover: WASD ou setas direcionais');
 instructions.add('Correr: Shift');
 instructions.add('Pular: Espaco');
 instructions.add('Olhar: Mouse');
-instructions.add('Atirar: botao esquerdo ou direito do mouse');
+instructions.add('Atirar: botao esquerdo');
+instructions.add('Escudo: segurar botao direito');
 instructions.add('Camera orbital: tecla C');
 instructions.add('Chaves (debug): tecla K');
 instructions.add('Dia/noite: tecla H (10:00 e 18:00)');
+instructions.add('Invencibilidade: tecla G');
 instructions.add('Portal: aproxime uma chave de cada pedestal');
+instructions.add('Portal aberto: entre no vao para terminar');
 instructions.add('Pressione qualquer tecla ou clique para comecar');
 instructions.show();
 
@@ -107,6 +116,7 @@ instructions.show();
 // during normal gameplay; lock() itself already guards against orbit mode.
 // ---------------------------------------------------------------------------
 window.addEventListener('keydown', () => {
+   if (playerHealth.hasEnded) return;
    if (!cameraManager.isLocked) cameraManager.lock();
 });
 
@@ -116,12 +126,9 @@ window.addEventListener('keydown', () => {
 cameraManager.onOrbitModeChange((isOrbitMode) => weaponSystem.setVisible(!isOrbitMode));
 
 // ---------------------------------------------------------------------------
-// Shooting input: every left/right mouse click fires one shot, but only
-// while actively playing in first-person (not while orbiting the scene or
-// before the pointer is locked). The very first click instead starts the
-// game, matching the keydown handler above - it does not also fire, since
-// isFirstPersonActive() only turns true once the async lock actually
-// engages, on a later event.
+// Left click fires the crossbow. Holding the right button raises the
+// shield; releasing it (anywhere, so a mouseup off the canvas still counts)
+// brings the crossbow back. The first click only locks the pointer.
 // ---------------------------------------------------------------------------
 renderer.domElement.addEventListener('mousedown', (event) => {
    if (!cameraManager.isLocked) {
@@ -129,12 +136,21 @@ renderer.domElement.addEventListener('mousedown', (event) => {
       return;
    }
 
-   const isFireButton = event.button === MOUSE_BUTTONS.left || event.button === MOUSE_BUTTONS.right;
-   if (isFireButton && cameraManager.isFirstPersonActive()) weaponSystem.fire();
+   if (playerHealth.hasEnded || !cameraManager.isFirstPersonActive()) return;
+
+   if (event.button === MOUSE_BUTTONS.right) {
+      weaponSystem.setShieldHeld(true);
+      return;
+   }
+
+   if (event.button === MOUSE_BUTTONS.left) weaponSystem.fire();
 });
 
-// The right mouse button also fires, so its default context menu must not
-// pop up while playing.
+window.addEventListener('mouseup', (event) => {
+   if (event.button === MOUSE_BUTTONS.right) weaponSystem.setShieldHeld(false);
+});
+
+// The right button is held for the shield, so the browser menu must stay down.
 renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 
 // ---------------------------------------------------------------------------
@@ -148,6 +164,7 @@ window.addEventListener('keyup', (event) => {
    const key = event.key.toUpperCase();
    if (key === KEY_BINDINGS.toggleDebugKeys) keyManager.toggleDebugKeys();
    if (key === KEY_BINDINGS.toggleDayNight) dayNightSystem.toggle();
+   if (key === KEY_BINDINGS.toggleInvulnerability) playerHealth.toggleInvulnerability();
 });
 
 // Listen window size changes
@@ -172,11 +189,13 @@ function render() {
 
    cameraManager.update(delta, inputManager);
    rescuePlayerFromMoat(cameraManager);
-   weaponSystem.update();
-   projectileManager.update(delta);
+   weaponSystem.update(delta);
+   projectileManager.update(delta, cameraManager.camera);
+   enemyManager.combatEnabled = !playerHealth.hasEnded;
    enemyManager.update(delta, cameraManager.camera);
    keyManager.update(delta, cameraManager.camera.position);
    portalSystem.update(delta, cameraManager.camera.position, keyManager);
+   if (portalSystem.playerReachedOpenHatch(cameraManager.camera.position)) playerHealth.complete();
    dayNightSystem.update(delta);
    // Last, and after cameraManager: the dome re-centres on wherever the
    // active camera ended up this frame, and animates off its own

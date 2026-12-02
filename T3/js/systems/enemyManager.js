@@ -5,6 +5,9 @@ import { loadObjModel } from './modelLoader.js';
 const HIT_POINT = new THREE.Vector3();
 const BAR_PARENT_CORRECTION = new THREE.Quaternion();
 const ENEMY_ALLOWED_MOVEMENT = new THREE.Vector3();
+const AIM_POINT = new THREE.Vector3();
+const SHOT_ORIGIN = new THREE.Vector3();
+const SHOT_DIRECTION = new THREE.Vector3();
 
 // How far ahead (in simulated seconds) the patrol position is sampled a
 // second time, just to find the direction of travel to face the enemy
@@ -45,6 +48,10 @@ export class EnemyManager {
 
       /** Set by main.js: called with the death position so a key can be dropped there. */
       this.onEnemyDefeated = null;
+      /** Set by main.js once ProjectileManager exists. */
+      this.projectileManager = null;
+      /** False while the death or victory overlay is up. */
+      this.combatEnabled = true;
 
       for (const spawn of ENEMY.spawns) this._spawn(spawn);
    }
@@ -95,6 +102,8 @@ export class EnemyManager {
          // hand. Pure-Y, and the group only ever rotates about Y, so the
          // offset survives the rotation untouched.
          lightHeight: type.scale * ENEMY.pointLight.heightFactor,
+         shot: type.shot,
+         nextShot: 0,
          barGroup: null,
          barFill: null,
       };
@@ -359,7 +368,17 @@ export class EnemyManager {
          enemy.group.position.y = enemy.baseY + Math.sin(this.elapsed * ENEMY.float.speed + enemy.phase) * ENEMY.float.amplitude;
       }
 
-      if (enemy.patrol) {
+      const dx = camera.position.x - enemy.group.position.x;
+      const dz = camera.position.z - enemy.group.position.z;
+      const distance = Math.hypot(dx, dz);
+      const engaged = this.combatEnabled && this.nightFactor >= 0.5 && distance <= ENEMY.aggroRadius;
+
+      if (engaged) {
+         const faceYaw = Math.atan2(dx, dz) + enemy.facingOffset;
+         this._turnToward(enemy, faceYaw, delta);
+         const turned = Math.atan2(Math.sin(faceYaw - enemy.group.rotation.y), Math.cos(faceYaw - enemy.group.rotation.y));
+         if (Math.abs(turned) < ENEMY.fireAngle && distance <= ENEMY.fireRange) this._tryShoot(enemy, camera);
+      } else if (enemy.patrol) {
          const here = this._patrolPosition(enemy, this.elapsed);
          enemy.group.position.x = here.x;
          enemy.group.position.z = here.z;
@@ -389,5 +408,28 @@ export class EnemyManager {
 
       BAR_PARENT_CORRECTION.copy(enemy.group.quaternion).invert();
       enemy.barGroup.quaternion.copy(camera.quaternion).premultiply(BAR_PARENT_CORRECTION);
+   }
+
+   /** Fires one contextual projectile toward the player's chest, on cooldown. */
+   _tryShoot(enemy, camera) {
+      if (!this.projectileManager) return;
+      if (this.elapsed < enemy.nextShot) return;
+      enemy.nextShot = this.elapsed + ENEMY.fireCooldown;
+
+      // Muzzle sits on the body, not on the feet. Aiming from the feet at the
+      // eyes makes a steep upward shot that flies over the chest when the
+      // player is standing next to the enemy.
+      SHOT_ORIGIN.copy(enemy.group.position);
+      SHOT_ORIGIN.y += Math.max(0.85, enemy.hitRadius * 0.9);
+
+      AIM_POINT.copy(camera.position);
+      AIM_POINT.y -= PLAYER.height * 0.45;
+
+      SHOT_DIRECTION.subVectors(AIM_POINT, SHOT_ORIGIN);
+      if (SHOT_DIRECTION.lengthSq() < 1e-6) return;
+      SHOT_DIRECTION.normalize();
+
+      SHOT_ORIGIN.addScaledVector(SHOT_DIRECTION, 0.45);
+      this.projectileManager.spawnEnemyProjectile(SHOT_ORIGIN, SHOT_DIRECTION, enemy.shot);
    }
 }

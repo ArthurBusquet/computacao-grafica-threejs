@@ -33,11 +33,14 @@ export const KEY_BINDINGS = {
   // Assignment shortcut: swaps 10:00 (sun) and 18:00 (moon). The switch is
   // animated as a time-lapse, not a cut - see DayNightSystem.
   toggleDayNight: 'H',
+  // God mode. Pressing again restores the HP bar to the value it had
+  // when the mode was turned on.
+  toggleInvulnerability: 'G',
 };
 
 /**
- * DOM MouseEvent.button values. Left and right click are equivalent and
- * both trigger a shot, per the assignment.
+ * DOM MouseEvent.button values. Left click fires the crossbow. Right
+ * click is held to raise the shield.
  */
 export const MOUSE_BUTTONS = {
   left: 0,
@@ -104,6 +107,23 @@ export const WEAPON = {
   // the stock, a little ahead of the string's nock point.
   dartRestOffset: new THREE.Vector3(0, 0.099, -0.0825),
   crossbowColor: 'rgb(90, 60, 30)',
+  // How long the crossbow/shield swap takes, in seconds.
+  swapDuration: 0.25,
+  // Where the crossbow rests, and where it tucks while the shield is up.
+  crossbowHiddenOffset: new THREE.Vector3(0.55, -0.75, -0.3),
+  // Shield poses in camera space. Raised stays low and to the left, like a
+  // Minecraft block, so the center of the view stays clear.
+  shieldLoweredOffset: new THREE.Vector3(-0.55, -0.85, -0.35),
+  shieldRaisedOffset: new THREE.Vector3(-0.42, -0.34, -0.55),
+  shieldLoweredRoll: 0.7,
+  shieldRaisedRoll: 0.22,
+  shieldWoodTexture: 'assets/textures/shield-wood.png',
+};
+
+/** Fractions of max HP removed by one enemy projectile. */
+export const PLAYER_HEALTH = {
+  hitDamage: 0.1,
+  shieldDamage: 0.01,
 };
 
 /**
@@ -284,6 +304,28 @@ export const ENVIRONMENT = {
     breakY: 6,
     breakAngle: 0.35,
   },
+  // The moat rectangle is the hole in the outer grass. A bank, then a sand
+  // ring, sit just outside it. The center cell of the 3x3 field is the
+  // square that contains the castle, that moat and the ring; the grass
+  // plane is three cells on a side and fills the other eight.
+  moatHalfX: 42,
+  moatMinZ: -47,
+  moatMaxZ: 86,
+  bankWidth: 3.2,
+  ringPathWidth: 4,
+  cellSize: 180,
+  cellCenterZ: 30,
+  spurEndMargin: 6,
+  // Where the south causeway leaves the island and meets the ring.
+  causewayMinZ: 66,
+  treeSpacing: 8,
+  treeShoulder: 1.6,
+  treeOuterGap: 2.4,
+  treeHeight: 8,
+  // Extra trees on the grass around the moat. Farther apart than the path
+  // rows, and jittered so they do not form another line.
+  treeScatterSpacing: 48,
+  treeScatterClearance: 8,
 };
 
 /**
@@ -332,6 +374,16 @@ export const ENEMY = {
   // shape) snaps the facing 180 degrees in a single frame, which reads as
   // an unnatural instant spin rather than an actual turn.
   turnRate: Math.PI * 1.5,
+  // How close the player must be before an enemy stops patrolling and
+  // turns to face them. Shots only leave once that turn has finished
+  // and the player is still inside fireRange.
+  aggroRadius: 18,
+  fireRange: 14,
+  fireAngle: 0.4,
+  fireCooldown: 1.7,
+  projectileSpeed: 10,
+  projectileRange: 26,
+  projectileRadius: 0.28,
   types: {
     floating: {
       modelPath: 'models/enemies/floating-ghost.obj',
@@ -347,6 +399,8 @@ export const ENEMY = {
       // This model's front turned out to be authored facing -Z, the
       // opposite of the assumed default - without this it walks backwards.
       facingOffset: Math.PI,
+      // Slow violet bolt. Emissive, so it reads at night without a light of its own.
+      shot: 'orb',
     },
     dragging: {
       modelPath: 'models/enemies/dragging-monster.obj',
@@ -357,6 +411,8 @@ export const ENEMY = {
       // This model's front turned out to be authored facing -Z, the
       // opposite of the assumed default - without this it walks backwards.
       facingOffset: Math.PI,
+      // Short green spit, same speed budget as the ghost's bolt.
+      shot: 'spit',
     },
   },
   // Four enemies total, two of each type (per the assignment): one on the

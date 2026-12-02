@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAMERA, ENVIRONMENT, PLAYER } from '../config.js';
 import { carve, createArchCutter, createBoxCutter, createCsgMesh, toCsg } from './csgTools.js';
+import { spawnTreeLine } from './treeLine.js';
 
 export function buildEnvironment(scene, groundPlane) {
    const environment = new THREE.Group();
@@ -20,6 +21,8 @@ export function buildEnvironment(scene, groundPlane) {
    createIsland(environment, materials);
    createSandPath(environment, materials);
    createRuin(environment, materials);
+   createOuterLand(environment, materials);
+   spawnTreeLine(environment);
 
    scene.add(environment);
    return environment;
@@ -39,6 +42,14 @@ function createStoneMaterial(color) {
 function createWater(groundPlane) {
    groundPlane.matrix.setPosition(0, ENVIRONMENT.waterY, 0);
    groundPlane.material.color.set(ENVIRONMENT.waterColor);
+}
+
+function createSlab(minX, maxX, minY, maxY, minZ, maxZ, material, castShadow) {
+   const mesh = new THREE.Mesh(new THREE.BoxGeometry(maxX - minX, maxY - minY, maxZ - minZ), material);
+   mesh.position.set((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
+   mesh.castShadow = castShadow;
+   mesh.receiveShadow = true;
+   return mesh;
 }
 
 function createBox(width, minY, maxY, minZ, maxZ, material) {
@@ -131,4 +142,56 @@ function createRuin(parent, materials) {
    breach.rotation.z = breakAngle;
 
    parent.add(carve(body, [interior, door, breach]));
+}
+
+/**
+ * Grass for the 3x3 field, with a rectangular hole so the moat water stays
+ * visible, plus the sand ring around that hole and the causeway that
+ * joins the island to the south side of the ring.
+ */
+function createOuterLand(parent, materials) {
+   const {
+      moatHalfX,
+      moatMinZ,
+      moatMaxZ,
+      bankWidth,
+      ringPathWidth,
+      cellSize,
+      cellCenterZ,
+      spurEndMargin,
+      causewayMinZ,
+      pathWidth,
+      pathBottomY,
+      sandTopY,
+      grassTopY,
+   } = ENVIRONMENT;
+
+   const half = cellSize * 1.5;
+   const fieldMinX = -half;
+   const fieldMaxX = half;
+   const fieldMinZ = cellCenterZ - half;
+   const fieldMaxZ = cellCenterZ + half;
+
+   parent.add(createSlab(fieldMinX, -moatHalfX, 0, grassTopY, fieldMinZ, fieldMaxZ, materials.grass, false));
+   parent.add(createSlab(moatHalfX, fieldMaxX, 0, grassTopY, fieldMinZ, fieldMaxZ, materials.grass, false));
+   parent.add(createSlab(-moatHalfX, moatHalfX, 0, grassTopY, fieldMinZ, moatMinZ, materials.grass, false));
+   parent.add(createSlab(-moatHalfX, moatHalfX, 0, grassTopY, moatMaxZ, fieldMaxZ, materials.grass, false));
+
+   const innerX = moatHalfX + bankWidth;
+   const outerX = innerX + ringPathWidth;
+   const innerMinZ = moatMinZ - bankWidth;
+   const innerMaxZ = moatMaxZ + bankWidth;
+   const outerMinZ = innerMinZ - ringPathWidth;
+   const outerMaxZ = innerMaxZ + ringPathWidth;
+
+   parent.add(createSlab(-outerX, -innerX, pathBottomY, sandTopY, outerMinZ, outerMaxZ, materials.sand, true));
+   parent.add(createSlab(innerX, outerX, pathBottomY, sandTopY, outerMinZ, outerMaxZ, materials.sand, true));
+   parent.add(createSlab(-innerX, innerX, pathBottomY, sandTopY, outerMinZ, innerMinZ, materials.sand, true));
+   parent.add(createSlab(-innerX, innerX, pathBottomY, sandTopY, innerMaxZ, outerMaxZ, materials.sand, true));
+
+   const halfPath = pathWidth / 2;
+   parent.add(createSlab(-halfPath, halfPath, pathBottomY, sandTopY, causewayMinZ, innerMaxZ, materials.sand, true));
+
+   const spurEnd = cellCenterZ + cellSize / 2 - spurEndMargin;
+   parent.add(createSlab(-halfPath, halfPath, pathBottomY, sandTopY, outerMaxZ, spurEnd, materials.sand, true));
 }
