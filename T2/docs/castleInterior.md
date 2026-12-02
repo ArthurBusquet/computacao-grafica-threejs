@@ -4,6 +4,8 @@ Arquivo: [`T2/js/world/castleInterior.js`](../js/world/castleInterior.js)
 
 Monta o interior do castelo: o piso do pátio e as duas construções internas exigidas pelo enunciado, cada uma com porta, escada interna e um telhado plano (laje) com um vão por onde a escada emerge.
 
+A escotilha e os quatro pedestais não nascem neste arquivo. `main.js` cria um `PortalSystem` filho do grupo do castelo, em `(-6, 0, 10)`, no trecho aberto do pátio. A geometria, a colisão e o brilho das chaves estão em [`portalSystem.md`](portalSystem.md).
+
 ---
 
 ## Import (linha 1)
