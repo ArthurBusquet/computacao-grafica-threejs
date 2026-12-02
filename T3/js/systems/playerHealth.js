@@ -56,6 +56,7 @@ export class PlayerHealth {
       this.overlay.style.fontFamily = 'sans-serif';
       this.overlay.style.zIndex = '40';
       this.overlay.style.textAlign = 'center';
+      this.overlay.style.cursor = 'default';
 
       this.overlayTitle = document.createElement('div');
       this.overlayTitle.style.fontSize = '36px';
