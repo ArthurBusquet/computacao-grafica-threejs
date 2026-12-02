@@ -220,7 +220,7 @@ O piso que une os pedestais é um cilindro fino (altura 5 cm) em `y = 0,055`, ac
 
 ## 3. Sistema dos inimigos
 
-Arquivo: [`enemyManager.js`](../js/systems/enemyManager.js). Modelos em `T2/models/enemies/`, carregados por [`modelLoader.js`](../js/systems/modelLoader.js). Números em `ENEMY`.
+Arquivo: [`enemyManager.js`](../js/systems/enemyManager.js). Modelos em `T3/models/enemies/`, carregados por [`modelLoader.js`](../js/systems/modelLoader.js). Números em `ENEMY`.
 
 ### Quem são
 

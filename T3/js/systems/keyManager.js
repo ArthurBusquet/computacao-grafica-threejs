@@ -128,7 +128,12 @@ export function createKeySphere(colorIndex) {
       color: tint.color,
       emissive: tint.emissive,
       emissiveIntensity: KEY.emissiveIntensity,
-      shininess: 80,
+      // `specular` has to be set explicitly: MeshPhongMaterial defaults it
+      // to 0x111111, so a key with only `shininess` turned up has a
+      // highlight running at 6.7% brightness - present, but invisible.
+      // Setting both is what makes the bead look polished rather than matt.
+      specular: KEY.specularColor,
+      shininess: KEY.shininess,
    });
    const mesh = new THREE.Mesh(new THREE.SphereGeometry(KEY.radius, 20, 16), material);
    mesh.castShadow = true;
