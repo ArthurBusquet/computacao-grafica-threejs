@@ -26,13 +26,130 @@ body {
  * Restored while orbiting (see CameraManager), since OrbitControls is
  * driven by dragging/scrolling the visible mouse cursor.
  */
-body.orbit-mode {
+body.orbit-mode,
+body.menu {
    cursor: default;
 }
 
 /* The crosshair only makes sense while aiming in first-person. */
-body.orbit-mode #crosshair {
+body.orbit-mode #crosshair,
+body.menu #crosshair {
    display: none;
+}
+
+/*
+ * Title and loading screen. It stays up until Iniciar, which is enabled
+ * only after DefaultLoadingManager reports that the real asset loads finished.
+ */
+#title-screen {
+   position: fixed;
+   inset: 0;
+   z-index: 50;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   padding: 32px 20px;
+   box-sizing: border-box;
+   overflow: auto;
+   cursor: default;
+   background: #1c140e url("../assets/ui/title-bg.png") center / cover no-repeat;
+   transition: opacity 1s;
+}
+
+#title-screen.fade-out {
+   opacity: 0;
+   pointer-events: none;
+}
+
+.title-card {
+   width: min(440px, 100%);
+   max-height: calc(100vh - 64px);
+   overflow: auto;
+   padding: 36px 32px 28px;
+   background: rgba(12, 8, 6, 0.72);
+   border: 1px solid rgba(244, 226, 176, 0.35);
+   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+   text-align: center;
+   color: #f4e2b0;
+   font-family: Impact, Haettenschweiler, "Arial Black", sans-serif;
+}
+
+.game-title {
+   margin: 0 0 28px;
+   font-size: 64px;
+   font-weight: 900;
+   line-height: 0.9;
+   letter-spacing: 0.12em;
+   text-transform: uppercase;
+   color: #f6e7c1;
+   text-shadow: 0 4px 0 rgba(0, 0, 0, 0.45);
+   transform: skewX(-18deg);
+}
+
+.load-track {
+   height: 10px;
+   background: rgba(255, 255, 255, 0.15);
+   border: 1px solid rgba(244, 226, 176, 0.45);
+   overflow: hidden;
+}
+
+#load-fill {
+   width: 0;
+   height: 100%;
+   background: #c42828;
+}
+
+#load-status,
+#load-error {
+   margin: 10px 0 0;
+   font-family: sans-serif;
+   font-size: 14px;
+   letter-spacing: 0;
+   font-weight: 400;
+}
+
+#load-error {
+   color: #ffb4a8;
+}
+
+.title-actions {
+   display: flex;
+   justify-content: center;
+   gap: 12px;
+   margin-top: 22px;
+}
+
+.title-card button {
+   min-width: 140px;
+   padding: 10px 18px;
+   border: 1px solid rgba(244, 226, 176, 0.7);
+   background: #6e2a22;
+   color: #f6e7c1;
+   font-family: sans-serif;
+   font-size: 16px;
+   letter-spacing: 0.04em;
+   cursor: pointer;
+}
+
+.title-card button:disabled {
+   background: #3a322c;
+   color: rgba(246, 231, 193, 0.45);
+   cursor: default;
+}
+
+#help-panel {
+   margin-top: 18px;
+   text-align: left;
+}
+
+#help-panel ul {
+   margin: 0;
+   padding-left: 18px;
+   font-family: sans-serif;
+   font-size: 15px;
+   line-height: 1.55;
+   letter-spacing: 0;
+   font-weight: 400;
 }
 
 /*

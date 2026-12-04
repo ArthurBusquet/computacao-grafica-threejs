@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { onWindowResize, InfoBox } from '../../libs/util/util.js';
+import { onWindowResize } from '../../libs/util/util.js';
 import { createScene } from './core/sceneSetup.js';
 import { CameraManager } from './systems/cameraManager.js';
 import { InputManager } from './systems/inputManager.js';
@@ -26,6 +26,52 @@ import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS, PLAYER_HEALTH } from './config.js'
  * render loop - the systems themselves (imported above) own all the actual
  * gameplay logic, which will be filled in over the next development steps.
  */
+
+// ---------------------------------------------------------------------------
+// Title screen. These handlers are installed before any system is built,
+// because TextureLoader, OBJLoader and MTLLoader all report to
+// DefaultLoadingManager, and the first load() must already be counted.
+// ---------------------------------------------------------------------------
+const titleScreen = document.getElementById('title-screen');
+const loadFill = document.getElementById('load-fill');
+const loadStatus = document.getElementById('load-status');
+const loadError = document.getElementById('load-error');
+const startBtn = document.getElementById('start-btn');
+const helpBtn = document.getElementById('help-btn');
+const helpPanel = document.getElementById('help-panel');
+
+let started = false;
+
+function assetName(url) {
+   const clean = decodeURIComponent(String(url).split('?')[0]);
+   const parts = clean.split('/');
+   return parts[parts.length - 1] || clean;
+}
+
+function showProgress(url, loaded, total) {
+   const fraction = total > 0 ? loaded / total : 0;
+   loadFill.style.width = `${Math.round(fraction * 100)}%`;
+   const name = url ? assetName(url) : '';
+   loadStatus.textContent = total > 0 ? `${loaded}/${total} — ${name}` : 'Carregando';
+}
+
+THREE.DefaultLoadingManager.onProgress = (url, loaded, total) => showProgress(url, loaded, total);
+THREE.DefaultLoadingManager.onError = (url) => {
+   loadError.hidden = false;
+   loadError.textContent = `Falha ao carregar ${assetName(url)}`;
+};
+THREE.DefaultLoadingManager.onLoad = () => {
+   loadFill.style.width = '100%';
+   loadStatus.textContent = 'Pronto';
+   startBtn.disabled = false;
+   startBtn.textContent = 'Iniciar';
+};
+
+helpBtn.addEventListener('click', () => {
+   const open = helpPanel.hidden;
+   helpPanel.hidden = !open;
+   helpBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
 
 // ---------------------------------------------------------------------------
 // Scene and systems bootstrap
@@ -84,39 +130,26 @@ collisionSystem.registerGroup(environment);
 
 weaponSystem.createWeaponMesh();
 
-
-
-// ---------------------------------------------------------------------------
-// Command instructions: a small persistent GUI panel (InfoBox, from
-// libs/util/util.js) in the corner, the same pattern used across
-// examples/basicScene.js and examples/keyboardExample.js, instead of a
-// full-screen CSS overlay.
-// ---------------------------------------------------------------------------
-const instructions = new InfoBox();
-instructions.addParagraph();
-instructions.add('Mover: WASD ou setas direcionais');
-instructions.add('Correr: Shift');
-instructions.add('Pular: Espaco');
-instructions.add('Olhar: Mouse');
-instructions.add('Atirar: botao esquerdo');
-instructions.add('Escudo: segurar botao direito');
-instructions.add('Camera orbital: tecla C');
-instructions.add('Chaves (debug): tecla K');
-instructions.add('Dia/noite: tecla H (10:00 e 18:00)');
-instructions.add('Invencibilidade: tecla G');
-instructions.add('Portal: aproxime uma chave de cada pedestal');
-instructions.add('Portal aberto: entre no vao para terminar');
-instructions.add('Pressione qualquer tecla ou clique para comecar');
-instructions.show();
+startBtn.addEventListener('click', () => {
+   if (startBtn.disabled || started) return;
+   started = true;
+   document.body.classList.remove('menu');
+   titleScreen.classList.add('fade-out');
+   titleScreen.addEventListener('transitionend', (event) => {
+      if (event.target === titleScreen) titleScreen.remove();
+   });
+   cameraManager.lock();
+});
 
 // ---------------------------------------------------------------------------
 // Pointer lock UX: any key, or a click on the game itself, requests the
 // pointer lock and starts/resumes first-person play. Guarded on not being
 // locked already so it doesn't keep re-requesting it every keystroke
 // during normal gameplay; lock() itself already guards against orbit mode.
+// Neither fires while the title screen is still up.
 // ---------------------------------------------------------------------------
 window.addEventListener('keydown', () => {
-   if (playerHealth.hasEnded) return;
+   if (!started || playerHealth.hasEnded) return;
    if (!cameraManager.isLocked) cameraManager.lock();
 });
 
@@ -131,6 +164,8 @@ cameraManager.onOrbitModeChange((isOrbitMode) => weaponSystem.setVisible(!isOrbi
 // brings the crossbow back. The first click only locks the pointer.
 // ---------------------------------------------------------------------------
 renderer.domElement.addEventListener('mousedown', (event) => {
+   if (!started) return;
+
    if (!cameraManager.isLocked) {
       cameraManager.lock();
       return;
@@ -161,6 +196,7 @@ renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefa
 // per-frame polling, since this is a discrete toggle, not held movement.
 // ---------------------------------------------------------------------------
 window.addEventListener('keyup', (event) => {
+   if (!started) return;
    const key = event.key.toUpperCase();
    if (key === KEY_BINDINGS.toggleDebugKeys) keyManager.toggleDebugKeys();
    if (key === KEY_BINDINGS.toggleDayNight) dayNightSystem.toggle();

@@ -1,6 +1,7 @@
 <!doctype html>
 <html>
   <head>
+    <meta charset="utf-8" />
     <title>FPAA - Castelo de Bodiam</title>
     <link rel="shortcut icon" href="../favicon.ico" />
     <link rel="stylesheet" href="../html/resources/default.css" />
@@ -8,7 +9,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
   </head>
 
-  <body>
+  <body class="menu">
+    <section id="title-screen">
+      <div class="title-card">
+        <h1 class="game-title">THE CASTLE</h1>
+        <div class="load-track" aria-hidden="true"><div id="load-fill"></div></div>
+        <p id="load-status">Carregando</p>
+        <p id="load-error" hidden></p>
+        <div class="title-actions">
+          <button type="button" id="start-btn" disabled>Carregando</button>
+          <button type="button" id="help-btn" aria-expanded="false" aria-controls="help-panel">Instruções</button>
+        </div>
+        <div id="help-panel" hidden>
+          <ul>
+            <li>Mover: WASD ou setas direcionais</li>
+            <li>Correr: Shift</li>
+            <li>Pular: Espaço</li>
+            <li>Olhar: Mouse</li>
+            <li>Atirar: botão esquerdo</li>
+            <li>Escudo: segurar botão direito</li>
+            <li>Câmera orbital: tecla C</li>
+            <li>Chaves (debug): tecla K</li>
+            <li>Dia/noite: tecla H (10:00 e 18:00)</li>
+            <li>Invencibilidade: tecla G</li>
+            <li>Portal: aproxime uma chave de cada pedestal</li>
+            <li>Portal aberto: entre no vão para terminar</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
     <!-- Import maps polyfill -- Remove this when import maps will be widely supported-->
     <script
       async
