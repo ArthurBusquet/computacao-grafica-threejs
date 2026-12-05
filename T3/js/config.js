@@ -106,7 +106,6 @@ export const WEAPON = {
   // Where the loaded bolt rests, relative to the crossbow itself: on top of
   // the stock, a little ahead of the string's nock point.
   dartRestOffset: new THREE.Vector3(0, 0.099, -0.0825),
-  crossbowColor: 'rgb(90, 60, 30)',
   // How long the crossbow/shield swap takes, in seconds.
   swapDuration: 0.25,
   // Where the crossbow rests, and where it tucks while the shield is up.
@@ -117,7 +116,6 @@ export const WEAPON = {
   shieldRaisedOffset: new THREE.Vector3(-0.42, -0.34, -0.55),
   shieldLoweredRoll: 0.7,
   shieldRaisedRoll: 0.22,
-  shieldWoodTexture: 'assets/textures/shield-wood.png',
 };
 
 /** Fractions of max HP removed by one enemy projectile. */
@@ -153,15 +151,101 @@ export const WORLD = {
   groundSize: 400,
 };
 
-/** Colors reserved for the different parts of the castle, passed to setDefaultMaterial. */
-export const WORLD_COLORS = {
-  wallStone: 'rgb(150, 140, 120)',
-  towerStone: 'rgb(140, 130, 110)',
-  woodDoor: 'rgb(90, 60, 30)',
-  buildingStone: 'rgb(165, 150, 128)',
-  roofTile: 'rgb(120, 65, 50)',
-  courtyard: 'rgb(186, 175, 150)',
-  platform: 'rgb(125, 115, 95)',
+export const TEXTURES = {
+  castleStone: {
+    map: 'assets/textures/castle_wall_varriation_diff.jpg',
+    normalMap: 'assets/textures/castle_wall_varriation_nor.jpg',
+    tileSize: 2,
+    normalScale: 1.4,
+    color: 'rgb(255, 244, 222)',
+  },
+  buildingStone: {
+    map: 'assets/textures/medieval_blocks_05_diff.jpg',
+    normalMap: 'assets/textures/medieval_blocks_05_nor.jpg',
+    tileSize: 2,
+    normalScale: 1.2,
+  },
+  platform: {
+    map: 'assets/textures/seaworn_sandstone_brick_diff.jpg',
+    normalMap: 'assets/textures/seaworn_sandstone_brick_nor.jpg',
+    tileSize: 1.7,
+    normalScale: 1,
+  },
+  door: {
+    map: 'assets/textures/wooden_gate_diff.jpg',
+    normalMap: 'assets/textures/wooden_gate_nor.jpg',
+    tileSize: 1.9,
+    normalScale: 1.2,
+  },
+  grass: {
+    map: 'assets/textures/leafy_grass_diff.jpg',
+    normalMap: 'assets/textures/leafy_grass_nor.jpg',
+    tileSize: 2.5,
+    normalScale: 1,
+    color: 'rgb(200, 235, 165)',
+    specular: 'rgb(0, 0, 0)',
+  },
+  path: {
+    map: 'assets/textures/gravel_floor_diff.jpg',
+    normalMap: 'assets/textures/gravel_floor_nor.jpg',
+    tileSize: 2.25,
+    normalScale: 1.2,
+    specular: 'rgb(0, 0, 0)',
+  },
+  rubble: {
+    map: 'assets/textures/medieval_blocks_02_diff.jpg',
+    normalMap: 'assets/textures/medieval_blocks_02_nor.jpg',
+    tileSize: 1.5,
+    normalScale: 1.4,
+    color: 'rgb(175, 170, 165)',
+  },
+  crossbowWood: {
+    map: 'assets/textures/rough_wood_diff.jpg',
+    normalMap: 'assets/textures/rough_wood_nor.jpg',
+    tileSize: 1,
+    normalScale: 1,
+    color: 'rgb(196, 140, 92)',
+  },
+  metal: {
+    map: 'assets/textures/metal_plate_02_diff.jpg',
+    normalMap: 'assets/textures/metal_plate_02_nor.jpg',
+    tileSize: 2,
+    normalScale: 1,
+    specular: 'rgb(90, 90, 90)',
+    shininess: 40,
+  },
+  shieldWood: {
+    map: 'assets/textures/weathered_brown_planks_diff.jpg',
+    normalMap: 'assets/textures/weathered_brown_planks_nor.jpg',
+    tileSize: 1,
+    normalScale: 1.5,
+  },
+  pedestalPanels: [
+    {
+      map: 'assets/textures/pedestal_red_diff.jpg',
+      normalMap: 'assets/textures/pedestal_red_nor.jpg',
+      tileSize: 1,
+      normalScale: 1.5,
+    },
+    {
+      map: 'assets/textures/pedestal_blue_diff.jpg',
+      normalMap: 'assets/textures/pedestal_blue_nor.jpg',
+      tileSize: 1,
+      normalScale: 1.5,
+    },
+    {
+      map: 'assets/textures/pedestal_green_diff.jpg',
+      normalMap: 'assets/textures/pedestal_green_nor.jpg',
+      tileSize: 1,
+      normalScale: 1.5,
+    },
+    {
+      map: 'assets/textures/pedestal_yellow_diff.jpg',
+      normalMap: 'assets/textures/pedestal_yellow_nor.jpg',
+      tileSize: 1,
+      normalScale: 1.5,
+    },
+  ],
 };
 
 /**
@@ -264,10 +348,6 @@ export const PORTICO = {
 
 export const ENVIRONMENT = {
   waterColor: 'rgb(22, 48, 58)',
-  foundationColor: 'rgb(125, 115, 95)',
-  stoneColor: 'rgb(150, 122, 88)',
-  grassColor: 'rgb(86, 135, 48)',
-  sandColor: 'rgb(210, 175, 125)',
   waterY: -1.5,
   rescueY: -1,
   foundationTopY: -0.05,

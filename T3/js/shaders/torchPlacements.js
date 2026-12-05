@@ -69,8 +69,16 @@ export function buildTorchPlacements(portalSystem) {
       ...roundTowerTorches(),
       ...centralTowerTorches(),
       ...porticoTorches(),
+      ...wallWalkStairTorches(),
       ...pedestalTorches(portalSystem),
    ];
+}
+
+function wallWalkStairTorches() {
+   const wallFaceX = CASTLE.rearLeftX + CASTLE.wallThickness;
+   const stairStartZ = CASTLE.rearZ + CASTLE.wallThickness + 1.5;
+
+   return [{ x: wallFaceX + 0.12, y: 1.95, z: stairStartZ + 1, rotationY: Math.PI / 2 }];
 }
 
 /**
