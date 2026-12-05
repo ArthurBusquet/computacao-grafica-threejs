@@ -1,17 +1,19 @@
 import * as THREE from 'three';
-import { CAMERA, ENVIRONMENT, PLAYER } from '../config.js';
+import { CAMERA, ENVIRONMENT, PLAYER, TEXTURES } from '../config.js';
 import { carve, createArchCutter, createBoxCutter, createCsgMesh, toCsg } from './csgTools.js';
 import { spawnTreeLine } from './treeLine.js';
+import { createTexturedMaterial } from './textures.js';
+import { projectWorldUVs } from './uvProjection.js';
 
 export function buildEnvironment(scene, groundPlane) {
    const environment = new THREE.Group();
    environment.name = 'Environment';
 
    const materials = {
-      foundation: createStoneMaterial(ENVIRONMENT.foundationColor),
-      stone: createStoneMaterial(ENVIRONMENT.stoneColor),
-      grass: createStoneMaterial(ENVIRONMENT.grassColor),
-      sand: createStoneMaterial(ENVIRONMENT.sandColor),
+      foundation: createTexturedMaterial(TEXTURES.castleStone),
+      stone: createTexturedMaterial(TEXTURES.rubble),
+      grass: createTexturedMaterial(TEXTURES.grass),
+      sand: createTexturedMaterial(TEXTURES.path),
    };
 
    createWater(groundPlane);
@@ -22,6 +24,7 @@ export function buildEnvironment(scene, groundPlane) {
    createSandPath(environment, materials);
    createRuin(environment, materials);
    createOuterLand(environment, materials);
+   projectWorldUVs(environment);
    spawnTreeLine(environment);
 
    scene.add(environment);
@@ -33,10 +36,6 @@ export function rescuePlayerFromMoat(cameraManager) {
 
    const feetY = cameraManager.camera.position.y - PLAYER.height;
    if (feetY < ENVIRONMENT.rescueY) cameraManager.camera.position.copy(CAMERA.initialPosition);
-}
-
-function createStoneMaterial(color) {
-   return new THREE.MeshLambertMaterial({ color, flatShading: true });
 }
 
 function createWater(groundPlane) {
@@ -66,6 +65,7 @@ function createIslandPrism(topRadius, bottomRadius, minY, maxY, material) {
    mesh.position.set(0, (minY + maxY) / 2, islandCenterZ);
    mesh.rotation.y = islandRotation;
    mesh.scale.set(islandScaleX, 1, islandScaleZ);
+   mesh.userData.uvAxis = new THREE.Vector2(0, islandCenterZ);
    mesh.castShadow = true;
    mesh.receiveShadow = true;
    return mesh;
@@ -128,7 +128,7 @@ function createRuin(parent, materials) {
    const { waterY, grassTopY } = ENVIRONMENT;
    const totalHeight = height - waterY;
 
-   const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, totalHeight, 8), materials.stone);
+   const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, totalHeight, 8), materials.foundation);
    body.position.set(x, waterY + totalHeight / 2, z);
 
    const innerRadius = radius - wallThickness;
@@ -141,7 +141,9 @@ function createRuin(parent, materials) {
    const breach = createBoxCutter(4 * radius, height, 4 * radius, x, breakY + height / 2, z);
    breach.rotation.z = breakAngle;
 
-   parent.add(carve(body, [interior, door, breach]));
+   const ruin = carve(body, [interior, door, breach]);
+   ruin.userData.uvAxis = new THREE.Vector2(x, z);
+   parent.add(ruin);
 }
 
 /**
