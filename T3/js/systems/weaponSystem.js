@@ -29,9 +29,16 @@ export class WeaponSystem {
       this.projectileManager = projectileManager;
       /** @type {THREE.Group|null} */
       this.weaponGroup = null;
+      /** @type {THREE.Group|null} */
+      this.crossbowPivot = null;
+      /** @type {THREE.Group|null} */
+      this.shieldPivot = null;
       /** @type {THREE.Object3D|null} the resting bolt, hidden while reloading */
       this.loadedDart = null;
       this.lastShotTime = -Infinity;
+      this.shieldHeld = false;
+      /** 0 = crossbow out, 1 = shield raised. */
+      this.shieldAmount = 0;
    }
 
    /**
@@ -41,10 +48,12 @@ export class WeaponSystem {
     */
    createWeaponMesh() {
       this.weaponGroup = new THREE.Group();
-      this.weaponGroup.position.copy(WEAPON.crossbowOffset);
       this.camera.add(this.weaponGroup);
 
-      this.weaponGroup.add(buildCrossbow());
+      this.crossbowPivot = new THREE.Group();
+      this.crossbowPivot.position.copy(WEAPON.crossbowOffset);
+      this.weaponGroup.add(this.crossbowPivot);
+      this.crossbowPivot.add(buildCrossbow());
 
       // Scaled down relative to the flying bolt (same createDartMesh()):
       // resting this close to the camera, a "real" sized bolt reads as
@@ -52,7 +61,13 @@ export class WeaponSystem {
       this.loadedDart = createDartMesh();
       this.loadedDart.scale.setScalar(0.45);
       this.loadedDart.position.copy(WEAPON.dartRestOffset);
-      this.weaponGroup.add(this.loadedDart);
+      this.crossbowPivot.add(this.loadedDart);
+
+      this.shieldPivot = new THREE.Group();
+      this.shieldPivot.position.copy(WEAPON.shieldLoweredOffset);
+      this.shieldPivot.rotation.z = WEAPON.shieldLoweredRoll;
+      this.weaponGroup.add(this.shieldPivot);
+      this.shieldPivot.add(buildShield());
 
       // The viewmodel sits on the camera. Letting it cast would paint a
       // shadow from inside the player's eyes; the bolt only casts once it
@@ -62,6 +77,15 @@ export class WeaponSystem {
          child.castShadow = false;
          child.receiveShadow = false;
       });
+   }
+
+   /** Right mouse held. Damage and firing read this, not the blend amount. */
+   setShieldHeld(held) {
+      this.shieldHeld = held;
+   }
+
+   isShieldRaised() {
+      return this.shieldHeld;
    }
 
    /**
@@ -80,6 +104,7 @@ export class WeaponSystem {
     * the loaded bolt until update() brings it back once reloaded.
     */
    fire() {
+      if (this.shieldHeld) return;
       if (!this.weaponGroup || !this.loadedDart?.visible) return;
 
       const now = performance.now() / 1000;
@@ -93,13 +118,51 @@ export class WeaponSystem {
       this.projectileManager.spawnProjectile(MUZZLE_WORLD_POSITION, FIRE_DIRECTION);
    }
 
-   /** Brings the loaded bolt back once the reload cooldown has elapsed. */
-   update() {
-      if (!this.loadedDart || this.loadedDart.visible) return;
+   /**
+    * Brings the loaded bolt back once the reload cooldown has elapsed, and
+    * eases the crossbow and the shield between their two poses.
+    * @param {number} delta seconds
+    */
+   update(delta) {
+      if (this.loadedDart && !this.loadedDart.visible) {
+         const now = performance.now() / 1000;
+         if (now - this.lastShotTime >= WEAPON.fireCooldown) this.loadedDart.visible = true;
+      }
 
-      const now = performance.now() / 1000;
-      if (now - this.lastShotTime >= WEAPON.fireCooldown) this.loadedDart.visible = true;
+      if (!this.crossbowPivot || !this.shieldPivot) return;
+
+      const target = this.shieldHeld ? 1 : 0;
+      const step = delta / WEAPON.swapDuration;
+      if (this.shieldAmount < target) this.shieldAmount = Math.min(target, this.shieldAmount + step);
+      else if (this.shieldAmount > target) this.shieldAmount = Math.max(target, this.shieldAmount - step);
+
+      const t = this.shieldAmount;
+      this.crossbowPivot.position.lerpVectors(WEAPON.crossbowOffset, WEAPON.crossbowHiddenOffset, t);
+      this.shieldPivot.position.lerpVectors(WEAPON.shieldLoweredOffset, WEAPON.shieldRaisedOffset, t);
+      this.shieldPivot.rotation.z = THREE.MathUtils.lerp(WEAPON.shieldLoweredRoll, WEAPON.shieldRaisedRoll, t);
    }
+}
+
+/** Rectangular shield: gray frame, wood face, held off to the side like Minecraft. */
+function buildShield() {
+   const group = new THREE.Group();
+
+   const wood = new THREE.MeshLambertMaterial({ color: 'rgb(176, 112, 58)' });
+   const texture = new THREE.TextureLoader().load(WEAPON.shieldWoodTexture);
+   if ('SRGBColorSpace' in THREE) texture.colorSpace = THREE.SRGBColorSpace;
+   texture.wrapS = THREE.ClampToEdgeWrapping;
+   texture.wrapT = THREE.ClampToEdgeWrapping;
+   wood.map = texture;
+
+   const rim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.46, 0.028),
+      new THREE.MeshLambertMaterial({ color: 'rgb(138, 138, 142)' }),
+   );
+   const face = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.38, 0.012), wood);
+   face.position.z = 0.016;
+
+   group.add(rim, face);
+   return group;
 }
 
 /** A simple crossbow silhouette, built entirely from primitives. */

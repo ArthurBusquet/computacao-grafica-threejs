@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { onWindowResize, InfoBox } from '../../libs/util/util.js';
+import { onWindowResize } from '../../libs/util/util.js';
 import { createScene } from './core/sceneSetup.js';
 import { CameraManager } from './systems/cameraManager.js';
 import { InputManager } from './systems/inputManager.js';
@@ -17,7 +17,8 @@ import { TorchSystem } from './shaders/torchSystem.js';
 import { buildTorchPlacements } from './shaders/torchPlacements.js';
 import { buildCastle } from './world/castle.js';
 import { buildEnvironment, rescuePlayerFromMoat } from './world/environment.js';
-import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS } from './config.js';
+import { PlayerHealth } from './systems/playerHealth.js';
+import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS, PLAYER_HEALTH } from './config.js';
 
 /**
  * Entry point of the FPAA prototype. Its only responsibility is to create
@@ -25,6 +26,52 @@ import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS } from './config.js';
  * render loop - the systems themselves (imported above) own all the actual
  * gameplay logic, which will be filled in over the next development steps.
  */
+
+// ---------------------------------------------------------------------------
+// Title screen. These handlers are installed before any system is built,
+// because TextureLoader, OBJLoader and MTLLoader all report to
+// DefaultLoadingManager, and the first load() must already be counted.
+// ---------------------------------------------------------------------------
+const titleScreen = document.getElementById('title-screen');
+const loadFill = document.getElementById('load-fill');
+const loadStatus = document.getElementById('load-status');
+const loadError = document.getElementById('load-error');
+const startBtn = document.getElementById('start-btn');
+const helpBtn = document.getElementById('help-btn');
+const helpPanel = document.getElementById('help-panel');
+
+let started = false;
+
+function assetName(url) {
+   const clean = decodeURIComponent(String(url).split('?')[0]);
+   const parts = clean.split('/');
+   return parts[parts.length - 1] || clean;
+}
+
+function showProgress(url, loaded, total) {
+   const fraction = total > 0 ? loaded / total : 0;
+   loadFill.style.width = `${Math.round(fraction * 100)}%`;
+   const name = url ? assetName(url) : '';
+   loadStatus.textContent = total > 0 ? `${loaded}/${total} — ${name}` : 'Carregando';
+}
+
+THREE.DefaultLoadingManager.onProgress = (url, loaded, total) => showProgress(url, loaded, total);
+THREE.DefaultLoadingManager.onError = (url) => {
+   loadError.hidden = false;
+   loadError.textContent = `Falha ao carregar ${assetName(url)}`;
+};
+THREE.DefaultLoadingManager.onLoad = () => {
+   loadFill.style.width = '100%';
+   loadStatus.textContent = 'Pronto';
+   startBtn.disabled = false;
+   startBtn.textContent = 'Iniciar';
+};
+
+helpBtn.addEventListener('click', () => {
+   const open = helpPanel.hidden;
+   helpPanel.hidden = !open;
+   helpBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
 
 // ---------------------------------------------------------------------------
 // Scene and systems bootstrap
@@ -43,6 +90,11 @@ const dayNightSystem = new DayNightSystem(scene, enemyManager);
 const keyManager = new KeyManager(scene, collisionSystem);
 const projectileManager = new ProjectileManager(scene, collisionSystem, enemyManager);
 const weaponSystem = new WeaponSystem(cameraManager.camera, projectileManager);
+const playerHealth = new PlayerHealth();
+enemyManager.projectileManager = projectileManager;
+projectileManager.onPlayerHit = () => {
+   playerHealth.damage(weaponSystem.isShieldRaised() ? PLAYER_HEALTH.shieldDamage : PLAYER_HEALTH.hitDamage);
+};
 const skyDome = new SkyDome(scene);
 
 // A key only exists once the enemy that was carrying it is gone.
@@ -78,35 +130,26 @@ collisionSystem.registerGroup(environment);
 
 weaponSystem.createWeaponMesh();
 
-
-
-// ---------------------------------------------------------------------------
-// Command instructions: a small persistent GUI panel (InfoBox, from
-// libs/util/util.js) in the corner, the same pattern used across
-// examples/basicScene.js and examples/keyboardExample.js, instead of a
-// full-screen CSS overlay.
-// ---------------------------------------------------------------------------
-const instructions = new InfoBox();
-instructions.addParagraph();
-instructions.add('Mover: WASD ou setas direcionais');
-instructions.add('Correr: Shift');
-instructions.add('Pular: Espaco');
-instructions.add('Olhar: Mouse');
-instructions.add('Atirar: botao esquerdo ou direito do mouse');
-instructions.add('Camera orbital: tecla C');
-instructions.add('Chaves (debug): tecla K');
-instructions.add('Dia/noite: tecla H (10:00 e 18:00)');
-instructions.add('Portal: aproxime uma chave de cada pedestal');
-instructions.add('Pressione qualquer tecla ou clique para comecar');
-instructions.show();
+startBtn.addEventListener('click', () => {
+   if (startBtn.disabled || started) return;
+   started = true;
+   document.body.classList.remove('menu');
+   titleScreen.classList.add('fade-out');
+   titleScreen.addEventListener('transitionend', (event) => {
+      if (event.target === titleScreen) titleScreen.remove();
+   });
+   cameraManager.lock();
+});
 
 // ---------------------------------------------------------------------------
 // Pointer lock UX: any key, or a click on the game itself, requests the
 // pointer lock and starts/resumes first-person play. Guarded on not being
 // locked already so it doesn't keep re-requesting it every keystroke
 // during normal gameplay; lock() itself already guards against orbit mode.
+// Neither fires while the title screen is still up.
 // ---------------------------------------------------------------------------
 window.addEventListener('keydown', () => {
+   if (!started || playerHealth.hasEnded) return;
    if (!cameraManager.isLocked) cameraManager.lock();
 });
 
@@ -116,25 +159,33 @@ window.addEventListener('keydown', () => {
 cameraManager.onOrbitModeChange((isOrbitMode) => weaponSystem.setVisible(!isOrbitMode));
 
 // ---------------------------------------------------------------------------
-// Shooting input: every left/right mouse click fires one shot, but only
-// while actively playing in first-person (not while orbiting the scene or
-// before the pointer is locked). The very first click instead starts the
-// game, matching the keydown handler above - it does not also fire, since
-// isFirstPersonActive() only turns true once the async lock actually
-// engages, on a later event.
+// Left click fires the crossbow. Holding the right button raises the
+// shield; releasing it (anywhere, so a mouseup off the canvas still counts)
+// brings the crossbow back. The first click only locks the pointer.
 // ---------------------------------------------------------------------------
 renderer.domElement.addEventListener('mousedown', (event) => {
+   if (!started) return;
+
    if (!cameraManager.isLocked) {
       cameraManager.lock();
       return;
    }
 
-   const isFireButton = event.button === MOUSE_BUTTONS.left || event.button === MOUSE_BUTTONS.right;
-   if (isFireButton && cameraManager.isFirstPersonActive()) weaponSystem.fire();
+   if (playerHealth.hasEnded || !cameraManager.isFirstPersonActive()) return;
+
+   if (event.button === MOUSE_BUTTONS.right) {
+      weaponSystem.setShieldHeld(true);
+      return;
+   }
+
+   if (event.button === MOUSE_BUTTONS.left) weaponSystem.fire();
 });
 
-// The right mouse button also fires, so its default context menu must not
-// pop up while playing.
+window.addEventListener('mouseup', (event) => {
+   if (event.button === MOUSE_BUTTONS.right) weaponSystem.setShieldHeld(false);
+});
+
+// The right button is held for the shield, so the browser menu must stay down.
 renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 
 // ---------------------------------------------------------------------------
@@ -145,9 +196,11 @@ renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefa
 // per-frame polling, since this is a discrete toggle, not held movement.
 // ---------------------------------------------------------------------------
 window.addEventListener('keyup', (event) => {
+   if (!started) return;
    const key = event.key.toUpperCase();
    if (key === KEY_BINDINGS.toggleDebugKeys) keyManager.toggleDebugKeys();
    if (key === KEY_BINDINGS.toggleDayNight) dayNightSystem.toggle();
+   if (key === KEY_BINDINGS.toggleInvulnerability) playerHealth.toggleInvulnerability();
 });
 
 // Listen window size changes
@@ -172,11 +225,13 @@ function render() {
 
    cameraManager.update(delta, inputManager);
    rescuePlayerFromMoat(cameraManager);
-   weaponSystem.update();
-   projectileManager.update(delta);
+   weaponSystem.update(delta);
+   projectileManager.update(delta, cameraManager.camera);
+   enemyManager.combatEnabled = !playerHealth.hasEnded;
    enemyManager.update(delta, cameraManager.camera);
    keyManager.update(delta, cameraManager.camera.position);
    portalSystem.update(delta, cameraManager.camera.position, keyManager);
+   if (portalSystem.playerReachedOpenHatch(cameraManager.camera.position)) playerHealth.complete();
    dayNightSystem.update(delta);
    // Last, and after cameraManager: the dome re-centres on wherever the
    // active camera ended up this frame, and animates off its own

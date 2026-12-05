@@ -49,6 +49,19 @@ export class PortalSystem {
       this._animate(delta);
    }
 
+   /**
+    * True once the hatch has finished opening and the player is standing
+    * over the well. Horizontal distance only: eye height does not count.
+    * @param {THREE.Vector3} playerPosition
+    */
+   playerReachedOpenHatch(playerPosition) {
+      if (this.openAmount < 0.98) return false;
+      this.group.getWorldPosition(PEDESTAL_ANCHOR);
+      const dx = playerPosition.x - PEDESTAL_ANCHOR.x;
+      const dz = playerPosition.z - PEDESTAL_ANCHOR.z;
+      return dx * dx + dz * dz <= PORTAL.hatchRadius * PORTAL.hatchRadius;
+   }
+
    /** @param {THREE.Material} stone */
    _addPad(stone) {
       const radius = PORTAL.pedestalDistance + 0.85;

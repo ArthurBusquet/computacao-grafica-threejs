@@ -84,6 +84,7 @@ export class CameraManager {
       // returning to first-person happens synchronously inside the actual
       // key event, which browsers require for the Pointer Lock API.
       window.addEventListener('keyup', (event) => {
+         if (document.body.classList.contains('menu')) return;
          if (event.key.toUpperCase() === KEY_BINDINGS.toggleOrbitCamera) this.toggleOrbitMode();
       });
    }

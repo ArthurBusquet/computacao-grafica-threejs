@@ -4,6 +4,8 @@ Arquivo: [`T2/js/world/castleHelpers.js`](../js/world/castleHelpers.js)
 
 Este arquivo não modela nada do castelo diretamente — ele só fabrica **funções de conveniência** para criar primitivas (caixas, cilindros, cones, planos, escadas e portas), todas já configuradas para adicionar o mesh criado ao grupo certo. Quem de fato desenha o castelo são [`castleExterior.js`](../js/world/castleExterior.js) e [`castleInterior.js`](../js/world/castleInterior.js), que chamam essas funções repetidamente.
 
+Toda primitiva passa por `addMesh` (linhas 165-170) antes de entrar no grupo. Essa função liga `castShadow` e `receiveShadow`. A direcional que lê essas duas flags — sol às 10:00, lua às 18:00 — está em [`dayNightSystem.md`](dayNightSystem.md).
+
 ---
 
 ## Imports e JSDoc do módulo (linhas 1-11)
@@ -26,65 +28,55 @@ export function createHelpers(parent) {
 - `STAIR`, `DOOR`: constantes de [`config.js`](../js/config.js) (proporção padrão de degraus e configuração das portas).
 - `createHelpers(parent)` **não é uma classe** — é uma _factory function_ que recebe o grupo pai (`parent`, normalmente o grupo raiz do castelo) e devolve um objeto com várias funções internas. Essa é a razão de ser do arquivo: em vez de cada função de criação precisar receber `parent` como argumento toda vez que é chamada, ela é capturada uma única vez por _closure_ (fecho léxico) — todas as funções internas "lembram" do `parent` recebido aqui, sem precisar repeti-lo em cada chamada de `helpers.createBlock(...)`.
 
-## `createBlock` (linhas 12-21)
+## `createBlock` (linhas 16-20)
 
 ```js
 function createBlock(width, height, depth, x, y, z, material) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(width, height, depth),
-    material,
-  );
-  mesh.position.set(x, y, z);
-  parent.add(mesh);
-  return mesh;
+   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+   mesh.position.set(x, y, z);
+   return addMesh(mesh);
 }
 ```
 
-A primitiva mais usada em todo o castelo. Cria uma caixa (`BoxGeometry`) com as dimensões dadas, posiciona seu **centro** em `(x, y, z)` e a adiciona ao `parent` (capturado pelo closure). Devolve o `mesh` criado, para quem chamou poder ajustá-lo depois (ex.: aplicar uma rotação, como acontece no telhado de duas águas de `castleInterior.js`).
+A primitiva mais usada em todo o castelo. Cria uma caixa (`BoxGeometry`) com as dimensões dadas, posiciona seu **centro** em `(x, y, z)` e a entrega a `addMesh`, que liga a sombra e a pendura no `parent`. Devolve o `mesh`, para quem chamou poder ajustá-lo depois — por exemplo `segment.rotation.y` nos trechos do parapeito redondo, em `castleExterior.js`. A laje dos prédios internos é um bloco plano; não há rotação de telhado de duas águas.
 
 O comentário acima (linha 13) documenta uma convenção usada em **todo** o resto do código: como `y` é o centro, um bloco "sentado no chão" precisa de `y = height / 2` (para sua base tocar `y = 0`) — quem chama `createBlock` é sempre responsável por fazer essa conta.
 
-## `createCylinder` (linhas 22-35)
+## `createCylinder` (linhas 26-33)
 
 ```js
 function createCylinder(radius, height, x, z, material, radialSegments = 20) {
-  const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, height, radialSegments),
-    material,
-  );
-  mesh.position.set(x, height / 2, z);
-  parent.add(mesh);
-  return mesh;
+   const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, height, radialSegments),
+      material,
+   );
+   mesh.position.set(x, height / 2, z);
+   return addMesh(mesh);
 }
 ```
 
-Cria um cilindro **vertical** (usado nas torres e nos pisos circulares). `CylinderGeometry(radius, radius, height, radialSegments)` — os dois primeiros parâmetros são o raio do topo e o raio da base; sendo os dois iguais, o cilindro tem paredes retas (não é um tronco de cone). Diferente de `createBlock`, aqui a função já assume que o cilindro deve "sentar no chão": o `y` do centro é calculado internamente como `height / 2` (não é um parâmetro) — quem chama só passa `x`/`z`, nunca `y`. `radialSegments` (quantos lados o polígono que aproxima o círculo tem) tem um padrão de 20, mas pode ser reduzido (o parapeito das torres redondas usa um valor diferente, indiretamente, através de `radialSegments` fixo em outro lugar — ver `castleExterior.js`).
+Cria um cilindro **vertical** (usado nas torres e nos pisos circulares). `CylinderGeometry(radius, radius, height, radialSegments)` — os dois primeiros parâmetros são o raio do topo e o raio da base; sendo os dois iguais, o cilindro tem paredes retas (não é um tronco de cone). Diferente de `createBlock`, aqui a função já assume que o cilindro deve "sentar no chão": o `y` do centro é calculado internamente como `height / 2` (não é um parâmetro) — quem chama só passa `x`/`z`, nunca `y`. `radialSegments` (quantos lados o polígono que aproxima o círculo tem) tem padrão 20. O parapeito redondo das torres não é um cilindro: são 16 caixas (`createBlock`), cada uma com `rotation.y`.
 
-## `createCone` (linhas 36-46)
+## `createCone` (linhas 39-43)
 
 ```js
 function createCone(radius, height, x, y, z, material, radialSegments = 16) {
-  const mesh = new THREE.Mesh(
-    new THREE.ConeGeometry(radius, height, radialSegments),
-    material,
-  );
-  mesh.position.set(x, y, z);
-  parent.add(mesh);
-  return mesh;
+   const mesh = new THREE.Mesh(new THREE.ConeGeometry(radius, height, radialSegments), material);
+   mesh.position.set(x, y, z);
+   return addMesh(mesh);
 }
 ```
 
 Semelhante a `createBlock`, mas para cones: `y` aqui **é** um parâmetro explícito (diferente de `createCylinder`), porque o centro geométrico de um `ConeGeometry` não é sua base — é o meio da sua altura. Isso está documentado no comentário (linha 38): "Tip points +Y" (a ponta aponta para +Y, a partir do centro). Hoje nenhuma das duas funções de castelo (`castleExterior.js`/`castleInterior.js`) chama `createCone` — ela existe pronta na "caixa de ferramentas" de primitivas, mas não está em uso.
 
-## `createPlane` (linhas 47-58)
+## `createPlane` (linhas 49-54)
 
 ```js
 function createPlane(width, depth, x, y, z, material) {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, y, z);
-  parent.add(mesh);
-  return mesh;
+   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
+   mesh.rotation.x = -Math.PI / 2;
+   mesh.position.set(x, y, z);
+   return addMesh(mesh);
 }
 ```
 
@@ -195,6 +187,7 @@ const leftLeaf = new THREE.Mesh(
 );
 leftLeaf.position.set(leafWidth / 2, height / 2, 0);
 leftLeaf.userData.isDoor = true;
+addMesh(leftLeaf);
 leftHinge.add(leftLeaf);
 ```
 
@@ -202,7 +195,7 @@ leftHinge.add(leftLeaf);
 - `leftHinge`: um `Group` posicionado na borda **esquerda** do vão (`-width / 2`, relativo ao `group` pai) — é esse ponto que funciona como o **eixo da dobradiça** esquerda.
 - `leftLeaf`: a folha em si (uma caixa fina), mas posicionada com `leafWidth / 2` **em relação ao `leftHinge`**, não ao centro do vão — ou seja, a folha fica toda para a **direita** de sua própria dobradiga (esticando-se para o centro do vão). É essa combinação — dobradiça na borda, folha deslocada a partir dela — que faz girar `leftHinge.rotation.y` girar a folha em torno da borda esquerda (como uma porta de verdade), em vez de girar em torno do seu próprio centro.
 - `leftLeaf.userData.isDoor = true`: a flag lida por `CollisionSystem.registerGroup()` para decidir que esse mesh específico deve ser tratado como um "sólido móvel" (caixa de colisão recalculada a cada frame), e não como sólido estático.
-- `leftHinge.add(leftLeaf)`: a folha é filha da dobradiça — por isso girar a dobradiça também gira a folha junto (herança de transformação da hierarquia de `Object3D`).
+- `addMesh(leftLeaf)` liga sombra e, por um instante, pendura a folha no grupo do castelo. `leftHinge.add(leftLeaf)` em seguida **reparenta**: no three.js, `add` tira o objeto do pai anterior. A folha termina filha da dobradiça, com `castShadow` e `receiveShadow` já verdadeiros. Girar a dobradiça gira a folha junto.
 
 ```js
 const rightHinge = new THREE.Group();
@@ -214,10 +207,11 @@ const rightLeaf = new THREE.Mesh(
 );
 rightLeaf.position.set(-leafWidth / 2, height / 2, 0);
 rightLeaf.userData.isDoor = true;
+addMesh(rightLeaf);
 rightHinge.add(rightLeaf);
 ```
 
-Espelho exato da folha esquerda: dobradiça na borda **direita** (`+width / 2`), folha deslocada `-leafWidth / 2` (para a **esquerda** dessa dobradiça, esticando-se para o centro do vão, na direção oposta à da folha esquerda).
+Espelho da folha esquerda: dobradiça na borda **direita** (`+width / 2`), folha deslocada `-leafWidth / 2` (para a **esquerda** dessa dobradiça, esticando-se para o centro do vão). O mesmo par `addMesh` + `rightHinge.add` liga a sombra e deixa a dobradiça como pai final.
 
 ```js
    return {
@@ -237,19 +231,33 @@ Devolve tudo que quem chamou vai precisar:
 - `triggerPoint`: um ponto no meio do vão, na metade da altura — usado por `DoorSystem` para medir a distância até o jogador e decidir quando abrir.
 - `leaves`: um array com as duas dobradiças e o ângulo que cada uma deve girar quando totalmente aberta. Repare que a folha direita recebe `-openAngle` (negativo) — as duas dobradiças giram em **sentidos opostos**, para as folhas se abrirem uma para cada lado (para dentro), em vez de girarem na mesma direção (o que as faria se cruzar).
 
-## O retorno de `createHelpers` (linhas 166-175)
+## `addMesh` (linhas 165-170)
 
 ```js
-   return {
-      createBlock,
-      createCylinder,
-      createCone,
-      createPlane,
-      createSimpleStairs,
-      createStairsToHeight,
-      createDoors,
-   };
+function addMesh(mesh) {
+   mesh.castShadow = true;
+   mesh.receiveShadow = true;
+   parent.add(mesh);
+   return mesh;
 }
 ```
 
-Empacota todas as funções internas num único objeto (`helpers`), devolvido para quem chamou `createHelpers(castle)` (feito em [`castle.js`](../js/world/castle.js)). É esse objeto que `castleExterior.js`/`castleInterior.js` recebem como parâmetro `helpers` e usam como `helpers.createBlock(...)`, `helpers.createDoors(...)`, etc. — nenhuma dessas funções é exportada individualmente do módulo; só chega a quem tiver o objeto `helpers` em mãos.
+Único lugar deste arquivo que insere um mesh no grupo do castelo. `castShadow` faz a peça entrar no mapa da direcional (sol ou lua). `receiveShadow` faz a sombra de outra peça aparecer na superfície dela. As duas flags não desenham nada sozinhas: o renderer precisa do `PCFShadowMap` (ligado em `createScene`) e de uma luz com `castShadow`, que é a `sun` de [`dayNightSystem.js`](../js/systems/dayNightSystem.js). Devolver o mesh deixa `createBlock` e as outras fábricas repassarem o mesmo objeto a quem chamou.
+
+As folhas da porta chamam `addMesh` e, na linha seguinte, `hinge.add`. O segundo `add` tira a folha do `parent` e a coloca na dobradiça; as flags de sombra permanecem.
+
+## O retorno de `createHelpers` (linhas 172-180)
+
+```js
+return {
+   createBlock,
+   createCylinder,
+   createCone,
+   createPlane,
+   createSimpleStairs,
+   createStairsToHeight,
+   createDoors,
+};
+```
+
+Empacota as funções internas num único objeto (`helpers`), devolvido para quem chamou `createHelpers(castle)` (feito em [`castle.js`](../js/world/castle.js)). É esse objeto que `castleExterior.js`/`castleInterior.js` recebem como parâmetro `helpers` e usam como `helpers.createBlock(...)`, `helpers.createDoors(...)`, etc. `addMesh` não entra nesse objeto: só as fábricas da closure a enxergam. Nenhuma dessas funções é exportada individualmente do módulo.
