@@ -78,6 +78,7 @@ function createShell(parent, materials, placement) {
 
    const shell = carve(body, cutters);
    shell.userData.noCollision = true;
+   shell.userData.uvAxis = new THREE.Vector2(x, z);
    parent.add(shell);
 }
 

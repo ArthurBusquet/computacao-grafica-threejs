@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { KEY, PORTAL, WORLD_COLORS } from '../config.js';
+import { KEY, PORTAL, TEXTURES } from '../config.js';
 import { createKeySphere } from './keyManager.js';
+import { createTexturedMaterial } from '../world/textures.js';
+import { projectWorldUVs } from '../world/uvProjection.js';
 
 const PEDESTAL_ANCHOR = new THREE.Vector3();
 
@@ -22,8 +24,9 @@ export class PortalSystem {
       this.group.position.copy(PORTAL.position);
       parent.add(this.group);
 
-      const stone = new THREE.MeshLambertMaterial({ color: WORLD_COLORS.platform });
-      const hatchStone = new THREE.MeshLambertMaterial({ color: 'rgb(98, 90, 76)' });
+      const floor = createTexturedMaterial(TEXTURES.platform);
+      const metal = createTexturedMaterial(TEXTURES.metal);
+      const stone = createTexturedMaterial(TEXTURES.castleStone);
       const well = new THREE.MeshLambertMaterial({
          color: 'rgb(186, 120, 255)',
          transparent: true,
@@ -33,9 +36,10 @@ export class PortalSystem {
       this.columnMaterial.side = THREE.DoubleSide;
       this.columnMaterial.opacity = 0;
 
-      this._addPad(stone);
-      this._addHatch(hatchStone, well);
+      this._addPad(floor, metal);
+      this._addHatch(metal, well);
       this.pedestals = this._addPedestals(stone);
+      projectWorldUVs(this.group);
    }
 
    /**
@@ -62,32 +66,33 @@ export class PortalSystem {
       return dx * dx + dz * dz <= PORTAL.hatchRadius * PORTAL.hatchRadius;
    }
 
-   /** @param {THREE.Material} stone */
-   _addPad(stone) {
+   /** @param {THREE.Material} floor @param {THREE.Material} metal */
+   _addPad(floor, metal) {
       const radius = PORTAL.pedestalDistance + 0.85;
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.05, 32), stone);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.05, 32), floor);
       pad.position.y = 0.055;
       pad.receiveShadow = true;
       pad.castShadow = true;
       pad.userData.noCollision = true;
       this.group.add(pad);
 
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(PORTAL.hatchRadius + 0.02, 0.07, 8, 28), stone);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(PORTAL.hatchRadius + 0.02, 0.07, 8, 28), metal);
       rim.rotation.x = Math.PI / 2;
       rim.position.y = 0.1;
       rim.castShadow = true;
       rim.receiveShadow = true;
       rim.userData.noCollision = true;
+      rim.userData.keepUVs = true;
       this.group.add(rim);
    }
 
    /**
     * Two semicircular lids, hinged on the diameter, plus the glowing well
     * they cover until the portal opens.
-    * @param {THREE.Material} hatchStone
+    * @param {THREE.Material} metal
     * @param {THREE.Material} well
     */
-   _addHatch(hatchStone, well) {
+   _addHatch(metal, well) {
       const disc = new THREE.Mesh(new THREE.CircleGeometry(PORTAL.hatchRadius * 0.96, 28), well);
       disc.rotation.x = -Math.PI / 2;
       disc.position.y = 0.07;
@@ -111,7 +116,7 @@ export class PortalSystem {
       this.leafB.rotation.y = Math.PI;
 
       for (const hinge of [this.leafA, this.leafB]) {
-         const leaf = new THREE.Mesh(leafGeometry, hatchStone);
+         const leaf = new THREE.Mesh(leafGeometry, metal);
          leaf.castShadow = true;
          leaf.receiveShadow = true;
          leaf.userData.noCollision = true;
@@ -126,8 +131,11 @@ export class PortalSystem {
     * @returns {Array<object>}
     */
    _addPedestals(stone) {
+      const tile = TEXTURES.castleStone.tileSize;
+      const side = createTexturedMaterial(TEXTURES.castleStone, PORTAL.baseWidth / tile, PORTAL.baseHeight / tile);
       const pedestals = [];
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < KEY.colors.length; i++) {
+         const panel = createTexturedMaterial(TEXTURES.pedestalPanels[i]);
          const angle = Math.PI / 4 + i * (Math.PI / 2);
          const pedestal = new THREE.Group();
          pedestal.position.set(
@@ -141,7 +149,7 @@ export class PortalSystem {
 
          const base = new THREE.Mesh(
             new THREE.BoxGeometry(PORTAL.baseWidth, PORTAL.baseHeight, PORTAL.baseDepth),
-            stone,
+            [side, side, side, side, panel, panel],
          );
          base.position.y = PORTAL.baseHeight / 2;
          base.castShadow = true;
@@ -160,6 +168,7 @@ export class PortalSystem {
 
          pedestals.push({
             group: pedestal,
+            colorIndex: i,
             occupied: false,
             outlines,
             keyMesh: null,
@@ -176,13 +185,11 @@ export class PortalSystem {
     * @param {import('./keyManager.js').KeyManager} keyManager
     */
    _tryPlaceKey(playerPosition, keyManager) {
-      if (!keyManager.hasCarriedKey()) return;
-
       let closest = null;
       let closestDistance = PORTAL.approachDistance;
 
       for (const pedestal of this.pedestals) {
-         if (pedestal.occupied) continue;
+         if (pedestal.occupied || !keyManager.hasCarriedKey(pedestal.colorIndex)) continue;
          pedestal.group.getWorldPosition(PEDESTAL_ANCHOR);
          const dx = playerPosition.x - PEDESTAL_ANCHOR.x;
          const dz = playerPosition.z - PEDESTAL_ANCHOR.z;
@@ -195,7 +202,7 @@ export class PortalSystem {
 
       if (!closest) return;
 
-      const key = keyManager.takeCarriedKey();
+      const key = keyManager.takeCarriedKey(closest.colorIndex);
       if (!key) return;
       this._placeOn(closest, key);
 

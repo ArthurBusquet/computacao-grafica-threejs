@@ -68,19 +68,20 @@ export class KeyManager {
       }
    }
 
-   /** @returns {boolean} */
-   hasCarriedKey() {
-      return this.carriedKeys.length > 0;
+   /** @param {number} colorIndex @returns {boolean} */
+   hasCarriedKey(colorIndex) {
+      return this.carriedKeys.includes(colorIndex);
    }
 
    /**
-    * Removes one carried key and returns its color, for a pedestal to display.
+    * @param {number} colorIndex
     * @returns {{colorIndex: number, color: string, emissive: string}|null}
     */
-   takeCarriedKey() {
-      if (this.carriedKeys.length === 0) return null;
+   takeCarriedKey(colorIndex) {
+      const index = this.carriedKeys.indexOf(colorIndex);
+      if (index === -1) return null;
 
-      const colorIndex = this.carriedKeys.pop();
+      this.carriedKeys.splice(index, 1);
       this._refreshHud();
       return { colorIndex, ...KEY.colors[colorIndex] };
    }

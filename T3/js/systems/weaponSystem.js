@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { setDefaultMaterial } from '../../../libs/util/util.js';
-import { WEAPON } from '../config.js';
+import { TEXTURES, WEAPON } from '../config.js';
 import { createDartMesh } from './dartFactory.js';
+import { createTexturedMaterial } from '../world/textures.js';
 
 const MUZZLE_WORLD_POSITION = new THREE.Vector3();
 const FIRE_DIRECTION = new THREE.Vector3();
@@ -148,17 +149,12 @@ export class WeaponSystem {
 function buildShield() {
    const group = new THREE.Group();
 
-   const wood = new THREE.MeshLambertMaterial({ color: 'rgb(176, 112, 58)' });
-   const texture = new THREE.TextureLoader().load(WEAPON.shieldWoodTexture);
-   if ('SRGBColorSpace' in THREE) texture.colorSpace = THREE.SRGBColorSpace;
-   texture.wrapS = THREE.ClampToEdgeWrapping;
-   texture.wrapT = THREE.ClampToEdgeWrapping;
-   wood.map = texture;
+   const woodTile = TEXTURES.shieldWood.tileSize;
+   const wood = createTexturedMaterial(TEXTURES.shieldWood, 0.26 / woodTile, 0.38 / woodTile);
+   const metalTile = TEXTURES.metal.tileSize;
+   const metal = createTexturedMaterial(TEXTURES.metal, 0.32 / metalTile, 0.46 / metalTile);
 
-   const rim = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.46, 0.028),
-      new THREE.MeshLambertMaterial({ color: 'rgb(138, 138, 142)' }),
-   );
+   const rim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.028), metal);
    const face = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.38, 0.012), wood);
    face.position.z = 0.016;
 
@@ -169,14 +165,25 @@ function buildShield() {
 /** A simple crossbow silhouette, built entirely from primitives. */
 function buildCrossbow() {
    const group = new THREE.Group();
-   const bodyMaterial = setDefaultMaterial(WEAPON.crossbowColor);
-   const barMaterial = setDefaultMaterial('rgb(70, 70, 75)');
+   const woodTile = TEXTURES.crossbowWood.tileSize;
+   const woodSide = createTexturedMaterial(TEXTURES.crossbowWood, 0.07 / woodTile, 0.5 / woodTile);
+   woodSide.map.rotation = woodSide.normalMap.rotation = Math.PI / 2;
+   const woodTop = createTexturedMaterial(TEXTURES.crossbowWood, 0.06 / woodTile, 0.5 / woodTile);
 
-   const stock = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.5), bodyMaterial);
+   const stock = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.5), [
+      woodSide,
+      woodSide,
+      woodTop,
+      woodTop,
+      woodTop,
+      woodTop,
+   ]);
    group.add(stock);
 
    const bowHalfWidth = 0.23;
    const bowZ = -0.2;
+   const metalTile = TEXTURES.metal.tileSize;
+   const barMaterial = createTexturedMaterial(TEXTURES.metal, (bowHalfWidth * 2) / metalTile, 0.03 / metalTile);
    const bow = new THREE.Mesh(new THREE.BoxGeometry(bowHalfWidth * 2, 0.03, 0.03), barMaterial);
    bow.position.z = bowZ;
    group.add(bow);
