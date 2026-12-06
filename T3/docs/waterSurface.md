@@ -170,7 +170,7 @@ Chamado pelo `DayNightSystem` quando a hora muda, pelo **mesmo listener** que di
 
 O ponto que merece atenção é **qual sol cada módulo segue**:
 
-- o [`skyDome.js`](skyDome.md) usa trajetórias próprias, porque o sol dele é um **objeto visível** que precisa se pôr no horizonte;
+- o [`skyDome.js`](skyDome.md) usa trajetórias próprias, porque o sol dele é um **disco visível** que precisa se pôr no horizonte;
 - a água usa a posição real da **luz direcional**, porque o sol dela é um fenômeno de **iluminação**: o brilho especular nas ondulações tem que vir de onde a luz de fato está. E a luz, por projeto, fica alta mesmo às 18:00 para as sombras continuarem legíveis — então a água mantém um reflexo plausível de luar em vez de ficar chapada.
 
 Os três uniforms são mutados no lugar (`.copy().lerp()` sobre a `Color` que já está lá, `.copy().normalize()` sobre o `Vector3`), nunca substituídos por objetos novos: trocar a referência de um uniform funciona, mas alocar a cada mudança de fase é desnecessário.

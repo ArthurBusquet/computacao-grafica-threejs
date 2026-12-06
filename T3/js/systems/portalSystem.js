@@ -166,13 +166,36 @@ export class PortalSystem {
          const outlines = [createGlowOutline(base), createGlowOutline(wedge)];
          pedestal.add(base, wedge);
 
+         // Created here at intensity 0, not when a key lands. Adding a light
+         // mid-game changes the scene's point-light COUNT, which bumps
+         // lights.state.version, which makes the renderer recompile and
+         // relink every material with needsLights - the castle's Lambert
+         // variants, the Phong keys and darts, and the water, whose
+         // ShaderMaterial declares lights: true and is by far the heaviest.
+         // That cost about a second of frozen render loop per key, four
+         // times a run.
+         //
+         // `visible` has to stay true: lights are collected by
+         // scene.traverseVisible, so hiding one removes it from the program
+         // and brings the recompile straight back. Intensity 0, not
+         // invisibility. The colour is known already, because pedestal i
+         // only ever accepts key i.
+         //
+         // With this, TorchSystem's pool and the enemy lights, the scene
+         // holds a constant 16 point lights from the first frame and nothing
+         // recompiles in play. The price is four extra lights evaluated per
+         // lit fragment at all times, four of them dark during the day.
+         const light = new THREE.PointLight(KEY.colors[i].emissive, 0, PORTAL.placedLightDistance, 2);
+         light.castShadow = false;
+         pedestal.add(light);
+
          pedestals.push({
             group: pedestal,
             colorIndex: i,
             occupied: false,
             outlines,
             keyMesh: null,
-            light: null,
+            light,
             phase: i * 1.3,
             restY: 0,
          });
@@ -227,11 +250,11 @@ export class PortalSystem {
       pedestal.keyMesh = mesh;
       pedestal.restY = spot.y;
 
-      const light = new THREE.PointLight(key.emissive, PORTAL.placedLightIntensity, PORTAL.placedLightDistance, 2);
-      light.position.copy(spot);
-      light.castShadow = false;
-      pedestal.group.add(light);
-      pedestal.light = light;
+      // Position and intensity are uniforms, so writing them never touches
+      // the material's program cache key. See the note where the light is
+      // created for why nothing is added to the scene here.
+      pedestal.light.position.copy(spot);
+      pedestal.light.intensity = PORTAL.placedLightIntensity;
       this.sounds?.play('keyPlace');
 
       for (const outline of pedestal.outlines) {

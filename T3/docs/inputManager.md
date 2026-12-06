@@ -1,128 +1,199 @@
 # `inputManager.js` — explicação linha a linha
 
-Arquivo: [`T2/js/systems/inputManager.js`](../js/systems/inputManager.js)
+Arquivo: [`T3/js/systems/inputManager.js`](../js/systems/inputManager.js)
 
-`InputManager` centraliza a leitura contínua do teclado para o movimento do jogador (e para sprint/pulo, que andam na mesma "trilha" de polling), traduzindo nomes de tecla crus em perguntas de alto nível ("o jogador está tentando andar para frente?"). Ele embrulha `KeyboardState` (de [`libs/util/KeyboardState.js`](../../libs/util/KeyboardState.js)), a mesma classe usada nos exemplos do curso, mas nunca expõe essa dependência para quem o consome.
+`InputManager` centraliza a leitura contínua do teclado para o movimento do jogador (e para sprint/pulo, que andam na mesma trilha de polling), traduzindo eventos de tecla crus em perguntas de alto nível: "o jogador está tentando andar para frente?". Quem consome nunca vê nome de tecla.
+
+Ele **não** usa mais o `KeyboardState` de [`libs/util/KeyboardState.js`](../../libs/util/KeyboardState.js), a classe utilitária do curso. A troca não foi estética — foi a correção de um bug reprodutível, e a próxima seção é o assunto principal deste documento.
+
+Nem todo teclado passa por aqui. Os atalhos discretos — `C` (câmera orbital), `K`, `H`, `G` e os de música — são tratados por listeners de `keyup` crus onde são consumidos, porque precisam agir de dentro do evento original do navegador para conseguir pedir o pointer lock de forma confiável. Este módulo cuida só do que é **mantido pressionado**, mais o pulo.
 
 ---
 
-## Imports e comentário da classe (linhas 1-15)
+## O bug que motivou a reescrita
+
+**Sintoma:** terminar o jogo com uma tecla de movimento pressionada e clicar em *Reiniciar* deixava essa tecla pressionada para sempre na partida seguinte — o jogador nascia andando naquela direção e não havia como parar.
+
+A causa está na mecânica do `KeyboardState`. Ele guarda, por tecla, um registro `{ down, pressed, up, updatedPreviously }` e divide o trabalho entre os eventos e o `update()`:
+
+- `onKeyDown` **cria** o registro com `pressed: false` — e, se o registro já existe, não faz nada;
+- `update()` é quem promove: se `!updatedPreviously`, escreve `down = true`, `pressed = true`, `updatedPreviously = true`;
+- `onKeyUp` escreve `pressed = false`, e **não** mexe em `updatedPreviously`.
+
+O defeito é a ordem. Se o `keyup` chega **antes do primeiro `update()` depois do `keydown`**, a sequência fica:
+
+```
+  keydown   ->  { pressed: false, updatedPreviously: false }
+  keyup     ->  { pressed: false, updatedPreviously: false }   (sem efeito util)
+  update()  ->  !updatedPreviously, entao pressed = true
+```
+
+A tecla acaba marcada como pressionada **depois de já ter sido solta**, e a partir daí só um outro `keyup` a limparia — que nunca vem, porque o dedo já saiu da tecla. Fica travada indefinidamente.
+
+A janela é de um quadro, uns 16 ms, curta demais para alguém acertar de propósito. **Um reload acerta com facilidade.** O botão *Reiniciar* do overlay chama `window.location.reload()` enquanto a tecla de movimento ainda está fisicamente baixa; o documento novo sobe, recebe um `keydown` de autorepeat da tecla que continua segurada, e o `keyup` que vem poucos milissegundos depois cai justamente antes do primeiro `update()` daquele documento.
+
+O comportamento foi reproduzido em teste automatizado contra a biblioteca real:
+
+```
+  OK  BUG REPRODUZIDO: solta antes do primeiro update -> marcada como pressionada
+  OK  BUG REPRODUZIDO: segue pressionada depois de 600 quadros (10 s)
+```
+
+A correção é estrutural, não um remendo de tempo: o estado "está segurada" passou a ser escrito **direto pelos eventos**, sem intermediário. Assim ele não tem como discordar do teclado, e o `update()` só serve para o que é de borda.
+
+A biblioteca em `libs/` **não foi alterada** — ela é material do curso e pode ser usada por outros trabalhos. Este módulo era o único consumidor dela no T3.
+
+---
+
+## Imports (linha 1)
 
 ```js
-import KeyboardState from '../../../libs/util/KeyboardState.js';
 import { KEY_BINDINGS } from '../config.js';
-
-/**
- * InputManager centralizes keyboard reading for continuous player
- * movement (and sprint/jump, which ride the same polling loop), so the
- * rest of the game asks simple questions ("is the player trying to move
- * forward?") instead of knowing about raw key names.
- *
- * Toggles that must act from inside the original browser event - to
- * reliably request the pointer lock - are wired directly where they are
- * consumed instead of being polled here: firing happens on the DOM
- * 'mousedown' event (main.js), and toggling the orbital camera happens on
- * the 'keyup' event for 'C' (CameraManager).
- */
 ```
 
-- `KeyboardState`: a classe utilitária do curso que escuta `keydown`/`keyup` no `document` e mantém internamente o estado de cada tecla, expondo `.pressed(name)` (true enquanto a tecla está segurada), `.down(name)` (true só no primeiro ciclo de `update()` após a tecla ser pressionada) e `.update()` (precisa ser chamado uma vez por frame para essas transições funcionarem).
-- `KEY_BINDINGS`: o objeto de [`config.js`](../js/config.js) que mapeia cada ação do jogo (`moveForward`, `sprint`, `jump`, etc.) para o nome de tecla (ou lista de nomes) que a dispara — ver abaixo.
-- O comentário da classe já deixa explícito o motivo de **não** existir aqui nenhum método para disparar o tiro ou alternar a câmera orbital: esses dois comportamentos só podem ser resolvidos corretamente dentro do handler de evento original do navegador (`mousedown`/`keyup`), não por polling a cada frame — disparo é tratado em `main.js`, e o toggle da câmera orbital em `CameraManager`. Manter o polling e os event handlers sincronizados seria redundante; `InputManager` cuida só do que precisa de leitura contínua.
+Única dependência. O módulo não importa `three` nem a biblioteca do curso.
 
-## Bloco `KEY_BINDINGS` relevante em `config.js`
+---
+
+## `SPECIAL_KEYS` e `keyName` (linhas 9-23)
 
 ```js
-export const KEY_BINDINGS = {
-  moveForward: ['W', 'up'],
-  moveBackward: ['S', 'down'],
-  moveLeft: ['A', 'left'],
-  moveRight: ['D', 'right'],
-  toggleOrbitCamera: 'C',
-  // Held to move at PLAYER.sprintMultiplier instead of PLAYER.walkSpeed.
-  sprint: 'shift',
-  // Edge-triggered (checked with keyboard.down, not .pressed) so one press
-  // starts exactly one jump, instead of continuously requesting new jumps
-  // for as long as the key is held.
-  jump: 'space',
-  ...
-};
+function keyName(event) {
+   const special = SPECIAL_KEYS[event.key];
+   if (special) return special;
+   if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3);
+   return event.key.toUpperCase();
+}
 ```
 
-Cada ação de movimento (`moveForward`, `moveBackward`, `moveLeft`, `moveRight`) mapeia para um **array** de duas teclas — a letra WASD e a seta direcional equivalente — porque o jogo aceita qualquer uma das duas convenções ao mesmo tempo. `sprint` e `jump` mapeiam para uma única string cada, já que não têm tecla alternativa. O comentário ao lado de `jump` já explica por que ele precisa ser lido com `.down()` em vez de `.pressed()` (ver `isJumpRequested()` abaixo); `toggleOrbitCamera` não é usado por este arquivo — é lido diretamente por `CameraManager` no evento `keyup`.
+Traduz um `KeyboardEvent` do DOM para os nomes curtos que o `KEY_BINDINGS` usa. São só dez: `W`, `A`, `S`, `D`, `up`, `down`, `left`, `right`, `shift` e `space`.
 
-## Construtor (linhas 16-19)
+A tabela `SPECIAL_KEYS` cobre o que não é letra, porque o DOM entrega nomes longos: `ArrowUp` em vez de `up`, `Shift` em vez de `shift`, e um espaço literal `' '` em vez de `space`.
+
+As letras vêm de **`event.code`**, não de `event.key`: `'KeyW'` → `'W'`. A diferença importa fora do QWERTY. `event.key` é o **caractere** que a tecla produz, então num teclado AZERTY a tecla onde fica o `W` do WASD produz `'Z'` e o movimento sairia trocado; `event.code` é a **posição física**, que é o que uma ligação de movimento quer. O `KeyboardState` usava `event.keyCode`, que para letras é aproximadamente físico — então no teclado de quem escreveu o comportamento é o mesmo, e em outros layouts é melhor.
+
+O `event.key.toUpperCase()` final é a rede de segurança: nenhuma tecla ligada hoje cai nele.
+
+---
+
+## Construtor (linhas 56-90)
+
+Três coleções e quatro listeners. Nenhuma delas é por instância do jogo — são por instância do `InputManager`, e existe exatamente uma, criada no `main.js`.
 
 ```js
-export class InputManager {
-   constructor() {
-      this.keyboard = new KeyboardState();
-   }
+      /** Physically held keys, by KEY_BINDINGS name. */
+      this.held = new Set();
 ```
 
-Cria uma única instância de `KeyboardState`, guardada em `this.keyboard`. Como o construtor de `KeyboardState` registra seus próprios listeners de `keydown`/`keyup` no `document`, basta existir uma instância de `InputManager` para o teclado inteiro do jogo começar a ser monitorado.
+`held` é a resposta de "esta tecla está baixa agora?", e é escrita **só** pelos dois listeners de teclado:
 
-## `_isAnyKeyPressed(keyNames)` (linhas 21-23)
+```js
+      window.addEventListener('keydown', (event) => {
+         const name = keyName(event);
+         // `held` already dedupes, so autorepeat cannot fake a second press.
+         if (!this.held.has(name)) this._pendingPresses.add(name);
+         this.held.add(name);
+      });
+
+      window.addEventListener('keyup', (event) => {
+         this.held.delete(keyName(event));
+      });
+```
+
+Essas sete linhas são o conserto. Não há promoção atrasada, não há flag de "já atualizei", não há estado que o `update()` precise consertar depois: `keydown` adiciona, `keyup` remove. A ordem em que os dois chegam é irrelevante, porque não existe mais um terceiro passo para desalinhar.
+
+O `Set` também resolve o autorepeat de graça. Segurar uma tecla faz o navegador disparar `keydown` repetidamente; `held.has(name)` já é verdadeiro a partir do segundo, então `_pendingPresses` — que é o que alimenta o pulo — só recebe a **primeira** pressão. Não foi preciso consultar `event.repeat`.
+
+### O guarda de foco
+
+```js
+      const forgetEverything = () => {
+         this.held.clear();
+         this._pendingPresses.clear();
+         this._presses.clear();
+      };
+
+      window.addEventListener('blur', forgetEverything);
+      window.addEventListener('pagehide', forgetEverything);
+      document.addEventListener('visibilitychange', () => {
+         if (document.hidden) forgetEverything();
+      });
+```
+
+Um `keyup` só é entregue ao documento **focado e visível**. Alt-tab com `W` baixa, ou trocar de aba, e a soltura acontece noutro lugar: o evento nunca chega aqui e a tecla ficaria presa em `held` — a mesma classe de problema do bug original, por outro caminho.
+
+A escolha é esquecer tudo em vez de tentar adivinhar. Voltar o foco não restaura nada, e isso é proposital: a próxima pressão é o que o jogador de fato quer, não o resto de uma intenção de três segundos atrás. `pagehide` cobre a navegação e o cache de voltar/avançar.
+
+---
+
+## `_isAnyKeyPressed` (linhas 92-94)
 
 ```js
    _isAnyKeyPressed(keyNames) {
-      return keyNames.some((keyName) => this.keyboard.pressed(keyName));
+      return keyNames.some((keyName) => this.held.has(keyName));
    }
 ```
 
-Método auxiliar privado (prefixo `_` por convenção, já que `#private` nativo não é usado neste projeto) que recebe um array de nomes de tecla e devolve `true` se **qualquer uma** delas estiver pressionada no momento — é exatamente o que as quatro teclas de movimento (WASD **ou** setas) precisam: `.some(...)` para a cada elemento perguntar a `this.keyboard.pressed(keyName)` e parar no primeiro `true` encontrado. É usado pelos quatro métodos `isMoving*` abaixo, já que `KEY_BINDINGS.moveForward` etc. são sempre arrays de duas teclas.
+Existe porque `moveForward` e companhia são **arrays** de dois nomes (`['W', 'up']`): WASD e as setas valem igual, e o jogador pode alternar entre os dois esquemas sem o jogo notar.
 
-## `update()` (linhas 25-28)
+---
+
+## `update()` (linhas 97-100)
 
 ```js
-   /** Must be called once per rendered frame, before reading any key/mouse state below. */
    update() {
-      this.keyboard.update();
+      this._presses = this._pendingPresses;
+      this._pendingPresses = new Set();
    }
 ```
 
-Repassa a chamada para `this.keyboard.update()`. Esse `update()` interno de `KeyboardState` é o que avança as transições de borda (`down`/`up`) de um ciclo para o próximo — sem chamá-lo a cada frame, `isJumpRequested()` nunca voltaria a `false` depois de ficar `true` uma vez. O comentário JSDoc avisa explicitamente a ordem exigida: `main.js` chama `inputManager.update()` como o primeiro passo do loop de renderização, antes de qualquer sistema consultar `isMovingForward()`, `isSprinting()` ou `isJumpRequested()`.
+Muito menos trabalho do que antes. `held` não é tocada aqui — ela não precisa de quadro nenhum para estar correta. O que o `update()` faz é só girar a janela das pressões de borda: o que foi acumulado desde a última chamada passa a ser "o que foi pressionado neste quadro", e um `Set` vazio começa a juntar o próximo.
 
-## `isMovingForward()`, `isMovingBackward()`, `isMovingLeft()`, `isMovingRight()` (linhas 30-44)
+A ordem exigida continua a mesma, e o `main.js` a respeita: `inputManager.update()` é o primeiro passo do laço de renderização, antes de qualquer sistema consultar os métodos abaixo.
 
-```js
-   isMovingForward() {
-      return this._isAnyKeyPressed(KEY_BINDINGS.moveForward);
-   }
+---
 
-   isMovingBackward() {
-      return this._isAnyKeyPressed(KEY_BINDINGS.moveBackward);
-   }
+## `isMovingForward`, `isMovingBackward`, `isMovingLeft`, `isMovingRight` (linhas 102-116)
 
-   isMovingLeft() {
-      return this._isAnyKeyPressed(KEY_BINDINGS.moveLeft);
-   }
+Quatro linhas cada, todas iguais: repassam o array correspondente do `KEY_BINDINGS` para `_isAnyKeyPressed`. São consultadas pelo [`cameraManager.js`](cameraManager.md) dentro do seu `update(delta, inputManager)`, que converte as quatro respostas em `moveForward`/`moveRight` do `PointerLockControls`.
 
-   isMovingRight() {
-      return this._isAnyKeyPressed(KEY_BINDINGS.moveRight);
-   }
-```
+---
 
-Quatro métodos simétricos, cada um só repassando a lista de teclas correspondente (`['W', 'up']`, `['S', 'down']`, etc.) para `_isAnyKeyPressed`. São consultados a cada frame por `CameraManager.update(delta, inputManager)` para decidir a direção de movimento do jogador em primeira pessoa.
-
-## `isSprinting()` (linhas 46-49)
+## `isSprinting()` (linhas 119-121)
 
 ```js
-   /** True for as long as the sprint key is held. */
    isSprinting() {
-      return this.keyboard.pressed(KEY_BINDINGS.sprint);
+      return this.held.has(KEY_BINDINGS.sprint);
    }
 ```
 
-Diferente dos métodos de movimento, consulta `this.keyboard.pressed(...)` diretamente (sem passar por `_isAnyKeyPressed`), porque `KEY_BINDINGS.sprint` é uma única string (`'shift'`), não um array. Usa `.pressed()` — e não `.down()` — porque o sprint deve durar **enquanto** a tecla Shift estiver segurada, multiplicando a velocidade a cada frame que isso for verdade (ver `PLAYER.sprintMultiplier` em `config.js`), e não disparar uma única vez.
+Lê `held` direto, sem o `_isAnyKeyPressed`, porque `sprint` é um nome só (`'shift'`) e não um array. É **mantida pressionada**, não alternada: o `cameraManager` multiplica `PLAYER.walkSpeed` por `PLAYER.sprintMultiplier` enquanto a resposta for verdadeira.
 
-## `isJumpRequested()` (linhas 51-54)
+---
+
+## `isJumpRequested()` (linhas 124-126)
 
 ```js
-   /** True for exactly one frame right after the jump key is pressed, not while held. */
    isJumpRequested() {
-      return this.keyboard.down(KEY_BINDINGS.jump);
+      return this._presses.has(KEY_BINDINGS.jump);
    }
 ```
 
-Aqui a escolha é o oposto: usa `.down(...)` em vez de `.pressed(...)`. `.down()` só retorna `true` no primeiro ciclo de `update()` depois que a tecla foi pressionada, voltando a `false` nos ciclos seguintes mesmo que a tecla continue segurada — esse é o comportamento *edge-triggered* (borda de subida) que o comentário em `config.js` já menciona: segurar Espaço deve pedir **um** pulo, não continuar empurrando novos pulos a cada frame enquanto a tecla estiver pressionada (o que faria o jogador pular repetidamente no instante em que tocasse o chão de novo, sem precisar soltar e apertar Espaço outra vez).
+O único método de **borda**: verdadeiro por exatamente um quadro depois da pressão, não enquanto a tecla está segurada. Sem isso, manter o espaço apertado pediria um pulo novo a cada quadro.
+
+É aqui que a troca de biblioteca muda um detalhe para melhor. No `KeyboardState`, um `down` que caísse na janela ruim virava uma tecla travada; aqui, uma pressão e uma soltura dentro do mesmo quadro ainda registram **um** pulo — porque `_pendingPresses` recebeu a pressão no momento do evento — e não deixam resíduo em `held`.
+
+---
+
+## Verificação feita
+
+Nada rodou em navegador. O módulo foi testado em Node contra um DOM mínimo (um registro de listeners compartilhado por `window` e `document`, como o borbulhamento real), despachando eventos sintéticos:
+
+- **o bug antigo foi reproduzido** na biblioteca real, inclusive a permanência por 600 quadros;
+- o módulo novo **não trava** no mesmo cenário, nem depois de 600 quadros;
+- uso normal: pressionar move, soltar para imediatamente;
+- pulo: um quadro só, autorepeat não gera um segundo, soltar e pressionar de novo gera outro;
+- foco: `blur` e aba oculta esquecem as teclas;
+- nomes: `ArrowUp` → `up`, `Shift` → `shift`, `KeyA` → `A`.
+
+Quinze asserções, todas passando. O que **não** foi verificado, e só o navegador diz: se algum layout de teclado produz um `event.code` fora de `Key[A-Z]` para as letras do WASD.

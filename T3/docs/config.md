@@ -19,9 +19,9 @@ export const KEY_BINDINGS = {
   toggleOrbitCamera: 'C',
   // Held to move at PLAYER.sprintMultiplier instead of PLAYER.walkSpeed.
   sprint: 'shift',
-  // Edge-triggered (checked with keyboard.down, not .pressed) so one press
-  // starts exactly one jump, instead of continuously requesting new jumps
-  // for as long as the key is held.
+  // Edge-triggered (InputManager.isJumpRequested, not the held set) so one
+  // press starts exactly one jump, instead of continuously requesting new
+  // jumps for as long as the key is held.
   jump: 'space',
   // Debug aid so the portal can be tested without hunting down every
   // enemy first; pressing it again restores whatever the player actually
@@ -33,7 +33,7 @@ export const KEY_BINDINGS = {
 };
 ```
 
-Mapeia cada ação do jogo para o(s) nome(s) de tecla que a aciona, nos termos produzidos por `libs/util/KeyboardState.js` (letras em maiúsculas, setas como as strings `"left"`/`"right"`/`"up"`/`"down"`). **moveForward/moveBackward/moveLeft/moveRight** aceitam duas teclas cada (WASD e as setas), cobrindo os dois esquemas de movimento mais comuns ao mesmo tempo. **toggleOrbitCamera** troca entre a câmera em primeira pessoa e a câmera orbital de inspeção. **sprint** é mantida pressionada (não alternada) para multiplicar a velocidade de andar por `PLAYER.sprintMultiplier` enquanto durar. **jump** é checada de forma "edge-triggered" (borda de subida, via `keyboard.down`, não `keyboard.pressed`) justamente para que manter a tecla pressionada não dispare um pulo novo a cada frame — um único toque deve iniciar exatamente um pulo. **toggleDebugKeys** é um atalho de depuração que entrega instantaneamente todas as chaves ao jogador para testar o portal sem precisar derrotar os quatro inimigos; apertar de novo devolve o estado real (quantas chaves o jogador realmente tinha coletado). **toggleDayNight** é o atalho pedido pelo enunciado para alternar entre o sol das 10:00 e a lua das 18:00 — a troca é sempre animada como um time-lapse (ver `DayNightSystem`), nunca um corte abrupto.
+Mapeia cada ação do jogo para o(s) nome(s) de tecla que a aciona, nos termos produzidos por `InputManager.keyName` (letras em maiúsculas, setas como as strings `"left"`/`"right"`/`"up"`/`"down"`, além de `"shift"` e `"space"`). **moveForward/moveBackward/moveLeft/moveRight** aceitam duas teclas cada (WASD e as setas), cobrindo os dois esquemas de movimento mais comuns ao mesmo tempo. **toggleOrbitCamera** troca entre a câmera em primeira pessoa e a câmera orbital de inspeção. **sprint** é mantida pressionada (não alternada) para multiplicar a velocidade de andar por `PLAYER.sprintMultiplier` enquanto durar. **jump** é checada de forma "edge-triggered" (borda de subida, via `InputManager.isJumpRequested`, não o conjunto de teclas seguradas) justamente para que manter a tecla pressionada não dispare um pulo novo a cada frame — um único toque deve iniciar exatamente um pulo. **toggleDebugKeys** é um atalho de depuração que entrega instantaneamente todas as chaves ao jogador para testar o portal sem precisar derrotar os quatro inimigos; apertar de novo devolve o estado real (quantas chaves o jogador realmente tinha coletado). **toggleDayNight** é o atalho pedido pelo enunciado para alternar entre o sol das 10:00 e a lua das 18:00 — a troca é sempre animada como um time-lapse (ver `DayNightSystem`), nunca um corte abrupto.
 
 ## `MOUSE_BUTTONS`
 

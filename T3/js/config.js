@@ -10,9 +10,9 @@ import * as THREE from 'three';
  */
 
 /**
- * Keyboard bindings. Names must match the key names produced by
- * libs/util/KeyboardState.js (letters in uppercase, arrows as
- * "left"/"right"/"up"/"down").
+ * Keyboard bindings. Names must match the ones InputManager.keyName
+ * produces (letters in uppercase, arrows as "left"/"right"/"up"/"down",
+ * plus "shift" and "space").
  */
 export const KEY_BINDINGS = {
   moveForward: ['W', 'up'],
@@ -22,9 +22,9 @@ export const KEY_BINDINGS = {
   toggleOrbitCamera: 'C',
   // Held to move at PLAYER.sprintMultiplier instead of PLAYER.walkSpeed.
   sprint: 'shift',
-  // Edge-triggered (checked with keyboard.down, not .pressed) so one press
-  // starts exactly one jump, instead of continuously requesting new jumps
-  // for as long as the key is held.
+  // Edge-triggered (InputManager.isJumpRequested, not the held set) so one
+  // press starts exactly one jump, instead of continuously requesting new
+  // jumps for as long as the key is held.
   jump: 'space',
   // Debug aid so the portal can be tested without hunting down every
   // enemy first; pressing it again restores whatever the player actually
@@ -709,13 +709,6 @@ export const SHADERS = {
     // The dome follows the camera every frame (see SkyDome.update), so this
     // is a radius around the player, not around the origin.
     radius: 900,
-    // How many clouds the daytime sky holds. buildCloudDiscs lays them out
-    // at startup, five discs each, and the shader loops over the result - so
-    // this is also the performance dial of the day shader: each cloud is
-    // about 90 scalar operations per sky fragment that falls inside the
-    // cloud band. Raising it far also eats fragment uniform vectors, which
-    // WebGL2 only guarantees 224 of.
-    cloudCount: 10,
     // Sphere tessellation. Low on purpose: every bit of visible detail is
     // produced by the fragment shader, so extra triangles buy nothing.
     // Used as widthSegments, and halved for heightSegments.
@@ -723,21 +716,10 @@ export const SHADERS = {
     day: {
       horizonColor: 'rgb(188, 214, 238)',
       zenithColor: 'rgb(74, 142, 214)',
-      cloudColor: 'rgb(252, 252, 255)',
-      sunColor: 'rgb(255, 244, 214)',
-      // Cutoff on the summed disc field that separates cloud from clear
-      // sky. A lone puff peaks at 1.0 in its middle and overlapping ones
-      // stack well past that, so raising this shrinks and tightens every
-      // cloud; lowering it swells them until the puffs merge into one
-      // mass, losing the notch between the bumps. There are ten clouds of
-      // five discs each, hard-coded in the day shader - that profile is sky
-      // geometry, not tuning, and the comment there explains its shape.
-      cloudCover: 0.28,
     },
     night: {
       horizonColor: 'rgb(14, 20, 44)',
       zenithColor: 'rgb(4, 6, 18)',
-      moonColor: 'rgb(198, 214, 255)',
       // Star cells per unit of direction space. The visible sky crosses
       // about 4 * PI * density^2 cells, so 110 gives ~152k candidate cells.
       starDensity: 110,
@@ -749,24 +731,21 @@ export const SHADERS = {
       // enough to read as a star, large enough not to alias into flicker.
       starSize: 0.18,
     },
-    // The visible sun and moon are separate billboard objects, not discs
-    // inside either dome's shader. They have to be: the sun sets while the
-    // moon rises, so both are on screen during exactly the window where the
-    // two domes are cross-fading, and a disc drawn inside the day dome's
-    // shader would fade out together with that dome.
+    // The sun and the moon are drawn analytically inside the two dome
+    // shaders - see the `body` helper in skyDome.js - and are not separate
+    // objects. The sun pays for that. The night dome is composited over the
+    // day dome with a rising alpha, so the sun is progressively covered as
+    // night falls: it holds full opacity of its own until an elevation of
+    // about 1 degree, but only 20% of it survives the compositing 3.2 s
+    // into the 4 s lapse. It reads as the sun dissolving mid-sky rather
+    // than setting. Bringing the sun back as a billboard is the fix if that
+    // ever matters. The moon loses nothing, because the night dome's alpha
+    // does exactly what its billboard needed a separate fade term for.
     bodies: {
-      // Distance from the camera. Comfortably inside sky.radius so the domes
-      // never cover them, and far enough out that a tower or a wall between
-      // the player and the horizon still occludes them.
-      distance: 850,
-      // Fraction of the quad's half-width taken by the solid disc; the rest
-      // is halo. Also the term that converts an angular radius into a quad
-      // size - see SkyDome._createBody.
-      discEdge: 0.42,
       // Elevation band, as the direction's y component, over which a body
       // fades as it meets the horizon (-0.05 .. 0.10 is about -2.9 to 5.7
-      // degrees). It reaches just *below* 0 because there is no terrain out
-      // at `distance` to hide a body, so the fade has to be what removes
+      // degrees). It reaches just *below* 0 because nothing in the scene
+      // hides a body at the skyline, so the fade has to be what removes
       // it; letting it dip slightly under the skyline while already dim
       // reads as atmospheric extinction rather than as a disc switching
       // off. Widening this band is what makes the sunset longer, up to the

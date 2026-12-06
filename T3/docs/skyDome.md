@@ -4,30 +4,28 @@ Arquivo: [`T3/js/shaders/skyDome.js`](../js/shaders/skyDome.js)
 
 Primeiro dos shaders da Etapa 3: o **skybox**, que o enunciado pede como "duas skyboxes (ou skyspheres) animadas, representando tanto o dia quanto a noite", com a ressalva de que "o código utilizado para a criação desses objetos deve ser de entendimento do grupo".
 
-O módulo cria **quatro** objetos:
+O módulo cria **dois** objetos: duas esferas de céu com `ShaderMaterial` próprio — uma para o turno das 10:00 e outra para o das 18:00 — cruzadas pela **mesma curva de fase** que o [`dayNightSystem.js`](dayNightSystem.md) já usa para mover o sol e escurecer a luz ambiente.
 
-- duas esferas de céu com `ShaderMaterial` próprio — uma para o turno das 10:00 e outra para o das 18:00 — cruzadas pela **mesma curva de fase** que o [`dayNightSystem.js`](dayNightSystem.md) já usa para mover o sol e escurecer a luz ambiente;
-- o **sol** e a **lua**, dois objetos independentes das cúpulas e da luz direcional da cena, cada um na sua própria trajetória: o sol se põe no oeste no mesmo instante em que a lua nasce no leste.
+O sol e a lua **não são objetos**. Eles são desenhados analiticamente dentro dos shaders das duas cúpulas, cada um na sua trajetória de elevação e azimute: o sol se põe no oeste enquanto a lua nasce no leste. Isso tem um custo visual medido, e há uma seção dedicada a ele mais abaixo.
 
-Nenhuma das cúpulas usa textura — o céu é gerado no shader — e **nenhuma das duas é animada por dentro**. As nuvens ficam em pontos fixos do céu e as estrelas não cintilam. Isso é deliberado, e a próxima seção trata do assunto.
-
-A superfície de integração com o resto do jogo é mínima: uma linha de `import` e duas de uso no [`main.js`](main.md), e um callback no `DayNightSystem`. O módulo não cria luz nenhuma, não toca em material de ninguém e não conhece `enemyManager`, `collisionSystem` nem o carregador de modelos.
+Nenhuma das cúpulas usa textura — o céu é gerado no shader — e não há ruído, fBm nem relógio nenhum dentro dos shaders. A superfície de integração com o resto do jogo é mínima: uma linha de `import` e duas de uso no [`main.js`](main.md), e um callback no `DayNightSystem`. O módulo não cria luz nenhuma, não toca em material de ninguém e não conhece `enemyManager`, `collisionSystem` nem o carregador de modelos.
 
 ---
 
 ## Sobre "animadas" — leia antes da apresentação
 
-O enunciado pede skyboxes **animadas**, e esta versão tirou a animação de dentro das cúpulas de propósito. Vale entrar na apresentação sabendo o que responder.
+O enunciado pede skyboxes **animadas**. Vale entrar na apresentação sabendo exatamente o que se move.
 
-O que **se move** na cena do céu:
+O que **se move**:
 
-- o **sol atravessa o céu e se põe no oeste**, e a **lua nasce no leste** no mesmo instante — dois objetos de verdade, cada um na sua trajetória de elevação e azimute;
-- as duas cúpulas **se cruzam** ao longo do lapso de 4 s, com o gradiente, as cores e o brilho atmosférico acompanhando;
-- o brilho ao redor do sol vai junto com ele, avermelhando a região do horizonte conforme ele mergulha.
+- o **sol atravessa o céu e se põe no oeste** (elevação 58° → −5°, azimute 52° → 232°), e a **lua nasce no leste** no mesmo instante (elevação −6° → 14°);
+- as duas cúpulas **se cruzam** ao longo do lapso de 4 s, com o gradiente e as cores acompanhando;
+- o **brilho atmosférico ao redor do sol** vai junto com ele, avermelhando a região do horizonte conforme ele mergulha;
+- o sol e a lua **desvanecem ao encostar no horizonte**, pela banda `fadeFrom`..`fadeTo`.
 
-O que **não se move**: as nuvens e as estrelas. Elas são geradas proceduralmente, mas em posições fixas.
+O que **não se move**: as estrelas. Elas são geradas proceduralmente, mas em posições fixas e sem cintilação.
 
-Foi uma troca consciente por um céu **muito mais simples e mais barato**: não há ruído, não há fBm e não há relógio nenhum dentro dos shaders. Se o grupo preferir recuperar o movimento, a versão anterior (nuvens em duas camadas de fBm derivando em velocidades opostas, estrelas cintilando com fase individual, nebulosa) existia e está descrita no histórico desta etapa.
+Foi uma troca consciente por um céu **muito mais simples e mais barato**. Se o grupo preferir recuperar o movimento interno, a versão anterior — nuvens analíticas de cinco discos distribuídas pelo ângulo de ouro, antes dela duas camadas de fBm derivando em velocidades opostas, estrelas cintilando com fase individual, nebulosa — existia e está no histórico do `git` desta etapa.
 
 ---
 
@@ -35,20 +33,13 @@ Foi uma troca consciente por um céu **muito mais simples e mais barato**: não 
 
 - **Duas esferas separadas, e não um shader único com um uniform de mistura.** Com dois shaders, cada um fica pequeno e com um único assunto, que é exatamente o que torna o código defensável em voz alta. E um fragmento diurno nunca paga pelo campo de estrelas que não aparece: o shader da noite simplesmente não está em execução durante o dia.
 
-- **Céu procedural, não panorama equirretangular.** O repositório tem `assets/textures/skybox/*.jpg`, e usá-los seria mais simples ainda. Mas o céu procedural é o que permite as duas cúpulas compartilharem o mesmo gradiente controlado por config e casarem com as cores da iluminação, e mantém tudo em ~50 linhas de GLSL que o grupo consegue explicar.
+- **Céu procedural, não panorama equirretangular.** O repositório tem `assets/textures/skybox/*.jpg`, e usá-los seria mais simples ainda. Mas o céu procedural é o que permite as duas cúpulas compartilharem o mesmo gradiente controlado por config e casarem com as cores da iluminação, e mantém tudo em ~40 linhas de GLSL que o grupo consegue explicar.
 
 - **`build/jsm/objects/Sky.js` foi descartado.** É o céu de Preetham, procedural e bonito, mas é um modelo de espalhamento atmosférico grande, **não tem modo noite**, e colide frontalmente com a exigência de o código ser de entendimento do grupo.
 
-- **Nuvens por soma de discos, não por ruído.** Dez nuvens de cinco discos cada, em **dois perfis fixos** que reproduzem a nuvem de desenho clássica (base reta, corcovas com entalhe) em duas silhuetas diferentes. É a decisão que mais simplificou o arquivo: saíram `valueNoise`, `fbm`, `hash21` e `layerUv`, quatro funções, e entrou uma de duas linhas. Mas o custo é **linear no número de discos**, e o formato exigiu cinco por nuvem: 50 discos dão ~900 operações escalares por fragmento, contra ~600 da versão com ruído. Foi uma troca consciente de desempenho por aparência.
+- **Sol e lua dentro dos shaders, não como billboards.** Dois objetos a menos na cena, duas `PlaneGeometry` a menos, dois `lookAt` por quadro a menos, e nenhum material extra. O preço está na seção [O custo de não ter corpos separados](#o-custo-de-não-ter-corpos-separados).
 
-- **Estrelas em posições fixas, uma por célula, sem cintilação.** De cinco hashes por fragmento para **um**.
-
-- **A esfera do dia é opaca; só a da noite tem opacidade animada.** Essa assimetria é o que impede um furo no meio da transição. Se as duas fossem transparentes, no meio do cruzamento as duas estariam parcialmente translúcidas e daria para ver o `scene.background` através delas. Mantendo o dia como base opaca e desenhando a noite por cima, a transição nunca abre.
-
-- **O sol e a lua são objetos de verdade, não discos dentro dos shaders das cúpulas.** O sol tem que se pôr *enquanto* a lua nasce, ou seja, os dois estão em tela exatamente na janela em que as cúpulas estão se cruzando. Um disco desenhado dentro do shader do dia **desapareceria junto com aquela cúpula**, e o poente nunca seria visível. De quebra, ser objeto real dá oclusão de graça: eles ficam a `bodies.distance` da câmera, dentro do raio da cúpula, então uma torre entre o jogador e o horizonte os esconde corretamente.
-  - O que **fica** nas cúpulas é apenas o brilho ao redor de cada corpo, porque esse é genuinamente céu: luz espalhada pelo ar.
-
-- **A cúpula acompanha a câmera a cada frame.** Isso permite que o raio seja modesto (ele tem que caber dentro de `CAMERA.far`) sem o horizonte nunca se afastar: o jogador pode atravessar o mapa inteiro e o céu continua ao redor dele. É inofensivo porque a cúpula não tem paralaxe a perder — ela existe para parecer infinitamente distante.
+- **Nada de `THREE.Timer`.** O módulo não tem acumulador de tempo e não chama `Timer.update()`. Isso evita a armadilha que o [`torchSystem.js`](torchSystem.md) teve que contornar: `Timer.update()` move `_previousTime`, então um segundo chamador por quadro encurta o `delta` de todo mundo.
 
 ---
 
@@ -59,86 +50,94 @@ import * as THREE from 'three';
 import { SHADERS } from '../config.js';
 ```
 
-`THREE` traz `SphereGeometry`, `PlaneGeometry`, `ShaderMaterial`, `Mesh`, `Color`, `Vector3` e `MathUtils`. `SHADERS` é o bloco de [`config.js`](config.md): nenhuma cor, raio ou limiar mora dentro deste arquivo.
+`'three'` é um *bare specifier* resolvido pelo import map do `index.html`, não pelo sistema de arquivos — não há bundler neste projeto. Todo número ajustável vive em `SHADERS.sky`; o módulo não guarda constante solta nenhuma.
 
-A exceção são **as posições das nuvens**, que estão escritas no próprio shader. Elas não são ajuste, são geometria de céu — como as medidas da besta são geometria de arma — e passá-las por uniform exigiria um array, o que andaria na direção oposta à de simplificar.
+---
 
-## `COMMON_GLSL` (linhas 4-18)
-
-GLSL compartilhado pelos dois fragment shaders das cúpulas. Depois da simplificação sobraram **duas** funções; antes eram cinco (`hash21`, `hash31`, `valueNoise`, `fbm`, `layerUv`).
-
-### `hash31` (linhas 7-11)
+## `COMMON_GLSL` (linhas 4-15)
 
 ```js
-   float hash31(vec3 p) {
-      vec3 p3 = fract(p * 0.1031);
-      p3 += dot(p3, p3.zyx + 31.32);
-      return fract((p3.x + p3.y) * p3.z);
-   }
-```
-
-O único gerador pseudoaleatório que restou no arquivo, e ele serve para **uma** decisão: quais células do céu noturno têm estrela. Sem ele as estrelas caem numa grade perfeita e leem como xadrez, não como céu.
-
-Como funciona: multiplica por uma constante irracional e corta a parte inteira (`fract`), soma um produto escalar com os componentes **trocados de ordem** — é isso que faz `x` influenciar `y` e vice-versa, impedindo que `(1,2,3)` e `(3,2,1)` caiam no mesmo valor — e corta de novo.
-
-Duas propriedades importam:
-
-- **Não usa `sin()`.** O clássico `fract(sin(dot(p, k)) * 43758.5)` roda na unidade transcendental, cuja vazão costuma ser um quarto da ALU comum. Hoje não há **nenhum `sin()`** no GLSL deste arquivo.
-- **O `fract` vem primeiro.** Isso dobra a entrada para 0..1 antes de qualquer outra coisa, então uma coordenada grande não custa precisão. A versão com `sin` perdia quase toda a mantissa com argumento grande, e isso aparecia como faixamento perto do horizonte.
-
-### `puff` (linhas 13-17)
-
-```js
-   float puff(vec3 direction, vec3 towards, float radius) {
-      vec3 offset = direction - towards;
-      float inner = radius * 0.35;
-      return 1.0 - smoothstep(inner * inner, radius * radius, dot(offset, offset));
-   }
-```
-
-Duas linhas que substituíram todo o aparato de ruído.
-
-A distância entre dois vetores unitários é uma **corda**, e uma corda cresce com o ângulo entre eles. Então isto é simplesmente "quão longe este fragmento está do meio da nuvem", e o `smoothstep` transforma essa distância num disco com borda suave. Corda 0,15 cobre cerca de 8,6° de céu; corda 0,33, cerca de 19°.
-
-Dois detalhes fazem valer a pena.
-
-**`towards` tem que chegar já normalizado.** Os discos são gerados assim em `buildCloudDiscs`, exatamente para esta função nunca pagar um `normalize()`.
-
-**Tudo fica elevado ao quadrado.** `dot(offset, offset)` em vez de `length()`, e os dois limiares do `smoothstep` ao quadrado junto — assim não há `sqrt` aqui. Com cinquenta chamadas por fragmento de céu, são cinquenta raízes quadradas economizadas. Elevar ao quadrado entorta um pouco a curva de queda, então a silhueta foi comparada com a versão linear antes da troca: o entalhe entre as corcovas e a base reta sobrevivem aos dois.
-
-## `VERTEX_SHADER` (linhas 20-27)
-
-```js
+const COMMON_GLSL = `
    varying vec3 vDirection;
+```
 
+Este não é um conceito de GLSL — é invenção nossa. **GLSL ES não tem módulos, nem bibliotecas, nem `#include` de usuário**: um shader é um único texto monolítico. Mas `body` é usada pelas duas cúpulas, e a única forma de reuso disponível é concatenação de string, que é literalmente o que o construtor faz:
+
+```js
+         fragmentShader: COMMON_GLSL + DAY_FRAGMENT_SHADER,
+```
+
+A GPU nunca vê duas partes; vê um texto só. Daí duas consequências:
+
+- **a ordem importa**, porque GLSL exige declarar antes de usar e não faz *forward declaration* automática — `COMMON_GLSL` tem que vir primeiro, senão `body` é desconhecida dentro de `main`;
+- **`varying vec3 vDirection` aparece duas vezes** no arquivo, aqui e no `VERTEX_SHADER`, e isso está certo. Vertex e fragment são duas compilações separadas que depois são *linkadas* num *program*; cada uma precisa da sua declaração, e o linker confere que nome e tipo batem.
+
+Os `#include <tonemapping_fragment>` que aparecem adiante, por outro lado, **são** reais — mas não são do driver: são do three. O `WebGLProgram` substitui cada um pelo trecho correspondente do `ShaderChunk` antes de enviar o texto à GPU.
+
+E o bloco contém só o que o nome promete: o `varying` e `body`. O `hash31` morava aqui e foi movido para o shader da noite, que é o único a chamá-lo — função não chamada não custa nada em execução, mas um bloco chamado "comum" com um terço de conteúdo não compartilhado custa na leitura.
+
+### `body` (linhas 7-14)
+
+```js
+   float body(vec3 direction, vec3 towards, float radius, float glow) {
+      float chord = length(direction - towards);
+
+      float disc = 1.0 - smoothstep(radius * 0.88, radius, chord);
+      float halo = pow(max(1.0 - chord / (radius * 2.4), 0.0), 2.5) * glow;
+
+      return disc + halo;
+   }
+```
+
+É o sol e a lua inteiros, em seis linhas. Recebe a direção do fragmento, a direção do corpo, o raio e a força do halo, e devolve um escalar que o shader multiplica pela cor.
+
+O ponto fino é **por que a comparação é por corda, e não por cosseno**. O reflexo seria usar `dot(direction, towards)`, que para vetores unitários dá o cosseno do ângulo entre eles. O problema é a escala: o raio angular do sol é 0,045 rad, e `cos(0,045) = 0,998987`. Um `smoothstep` cujas duas bordas ficam a cinco dígitos decimais de distância de 1,0 gasta toda a mantissa do `float` na parte que não interessa, e a borda do disco começa a serrilhar.
+
+A corda resolve isso de graça. Entre dois vetores unitários separados por um ângulo θ, a distância euclidiana vale exatamente `2·sen(θ/2)` — que para ângulos pequenos é praticamente θ. Então `length(direction - towards)` é, em todos os efeitos, o ângulo em radianos, bem condicionado e centrado perto de zero em vez de perto de um.
+
+- `disc` é o corpo sólido: 1,0 no centro, caindo a 0 na borda, com os últimos 12% do raio como transição para não serrilhar.
+- `halo` é o brilho ao redor, estendido a 2,4 vezes o raio. Esse 2,4 não é arbitrário: é `1 / discEdge` da versão com billboard, onde o halo ia do disco até a borda do *quad*. Com ele, no exato limite do disco o halo contribui `pow(0.5833, 2.5) ≈ 0,26 · glow` — o mesmo valor da versão anterior, então a aparência do contorno foi preservada na troca.
+
+O resultado é somado, não misturado, porque o billboard antigo usava `AdditiveBlending`. Dentro do disco a soma satura para branco, que é o que se espera de olhar para o sol.
+
+---
+
+## `VERTEX_SHADER` (linhas 17-24)
+
+```js
    void main() {
       vDirection = normalize(position);
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
    }
 ```
 
-Compartilhado pelas duas cúpulas, e deliberadamente trivial.
+A obrigação de um vertex shader é uma só: escrever `gl_Position`, a posição do vértice em *clip space*. A cadeia é a de sempre — `position` está em espaço do objeto, `modelViewMatrix` leva ao espaço da câmera, `projectionMatrix` aplica a perspectiva.
 
-`vDirection = normalize(position)` merece a explicação: `position` é a posição do vértice em **espaço de objeto**. Como a cúpula é uma esfera centrada na câmera e **nunca é rotacionada**, a posição do vértice normalizada já *é* a direção em que aquele fragmento está olhando. Não precisa de `normalMatrix`, nem de `modelMatrix`, nem de `cameraPosition`.
+Nem `position` nem as matrizes são declaradas aqui: o three injeta um prólogo em todo shader de `ShaderMaterial`, com os *attributes* da geometria e as matrizes da câmera.
 
-Essa economia depende de duas invariantes que o resto do arquivo mantém: a cúpula é reposicionada na câmera a cada frame (`update`) e nunca recebe rotação. Se alguém girar a esfera, esta linha passa a estar errada — e silenciosamente, porque o céu só ficaria "torto" sem erro nenhum aparecer.
+A primeira linha é o que o shader faz de útil além da obrigação. A esfera é construída **centrada na origem**, então o vetor posição de um vértice *é*, a menos de escala, a direção em que ele aponta; `normalize` tira o raio e sobra direção pura. Nenhuma trigonometria, nenhum uniform.
 
-## `DAY_FRAGMENT_SHADER` (linhas 29-69)
+Entre o vertex e o fragment, o **rasterizador interpola**: os 1225 vértices da esfera (48×24 segmentos) viram ~2 milhões de fragmentos, e para cada pixel dentro de um triângulo o hardware mistura os `vDirection` dos três vértices. Esse fator de ~1600 entre as duas etapas é a razão de toda a otimização deste arquivo estar no fragment.
 
-A cúpula diurna: gradiente vertical, as nuvens fixas e o brilho atmosférico do sol.
+Vale notar a **dependência escondida** entre esta linha e o `update()`: o centro da esfera é a origem do objeto, não o olho. Os dois coincidem porque `update()` crava a cúpula na câmera todo quadro. Sem isso apareceria paralaxe — o céu escorregaria conforme o jogador andasse pelo pátio. É também por isso que o shader não precisa de `cameraPosition`.
 
-### Uniforms (linhas 30-39)
+---
+
+## `DAY_FRAGMENT_SHADER` (linhas 26-51)
+
+### Uniforms (linhas 27-33)
 
 ```js
    uniform vec3 uHorizonColor;
    uniform vec3 uZenithColor;
-   uniform vec3 uCloudColor;
    uniform vec3 uSunDirection;
    uniform vec3 uSunColor;
-   uniform float uCloudCover;
+   uniform float uSunRadius;
+   uniform float uSunGlow;
+   uniform float uSunOpacity;
 ```
 
-Seis, e **nenhum `uTime`**. Era o sinal mais claro de que a cúpula virou estática: sem relógio, não há o que animar. Todos os seis têm entrada correspondente no objeto `uniforms` do material — isso não é obviedade, e a seção de verificação explica por quê.
+Sete, e três deles mudam por quadro: direção, opacidade e nada mais. `uSunRadius` e `uSunGlow` são escritos uma vez no construtor e nunca mais.
 
 ### Gradiente
 
@@ -149,100 +148,24 @@ Seis, e **nenhum `uTime`**. Era o sinal mais claro de que a cúpula virou estát
       vec3 color = mix(uHorizonColor, uZenithColor, pow(height, 0.55));
 ```
 
-`vDirection` é renormalizado porque a interpolação linear de um vetor unitário entre vértices não preserva o comprimento.
+O `normalize` aparece **de novo**, e não é redundância. Interpolar entre vetores unitários dá um ponto da corda, mais curto que o raio: medido para a tesselação de 48×24, o vetor encurta 0,214% no meio de uma aresta e 0,380% no centro de um triângulo. Para o gradiente isso é desprezível, mas `direction` também alimenta a comparação de raio do `body`, onde um erro absoluto de 0,0038 já é visível numa borda — e sai mais barato um `normalize` por fragmento do que subir `segments`.
 
-`height` é a componente vertical da direção: 0 na linha do horizonte, 1 no zênite. O `pow(height, 0.55)` enviesa o gradiente para baixo, de modo que a maior parte do céu visível seja a cor do zênite e a faixa pálida do horizonte fique estreita — que é como um céu limpo realmente se comporta à altura dos olhos.
+`direction` é unitário, então `direction.y = sen(elevação)`, de −1 no nadir a +1 no zênite. O `clamp` corta a metade negativa — e **não é cosmético**: a cúpula é uma esfera inteira desenhada com `side: THREE.BackSide`, então o hemisfério de baixo também é visível, e em GLSL `pow(x, y)` é **undefined para x < 0**. Sem o clamp, metade da cúpula renderizaria lixo dependente de driver. O efeito colateral é que todo o hemisfério inferior fica chapado em `uHorizonColor`, o que é aceitável porque a água de 1500×1500 e o terreno cobrem essa metade.
 
-### As nuvens (linhas 47-52)
+O expoente `0.55` distorce a interpolação de propósito. Com expoente menor que 1 os valores baixos sobem: a 30° de elevação `y = 0,5`, mas `0,5^0,55 ≈ 0,68`, ou seja já 68% do caminho até a cor do zênite. O efeito é **comprimir o pálido numa faixa fina rente ao horizonte** em vez de deixá-lo subir metade do céu — que é como a atmosfera de verdade se comporta, porque olhar para o horizonte atravessa muito mais ar e o espalhamento lava o azul.
 
-```js
-      float clouds = 0.0;
-
-      if (direction.y > uCloudBand.x && direction.y < uCloudBand.y) {
-         for (int i = 0; i < CLOUD_DISCS; i++) {
-            clouds += puff(direction, uCloudDiscs[i].xyz, uCloudDiscs[i].w);
-         }
-```
-
-Quatro linhas, e nenhuma geometria. Os discos chegam prontos em `uCloudDiscs`, montados uma vez no construtor por [`buildCloudDiscs`](#buildclouddiscs-linhas-337-398).
-
-Antes isto era uma tabela de cinquenta vetores literais escrita à mão no shader. A troca por um laço veio de uma pergunta direta — "não daria para usar um `for` e uma seed?" — e a resposta tem três partes, porque cada uma mudou alguma coisa.
-
-### Por que o laço calcula pouco
-
-A tentação é derivar as posições **dentro** do shader: dois ângulos viram uma direção, monta-se um referencial local na esfera, aplicam-se cinco deslocamentos. Isso funcionaria e seria lindo de ler. Medido, custaria:
-
-```
-  por nuvem, se posicionar no shader:
-    direcao (2 sin + 2 cos)              4 transcendentais,   3 ALU
-    cima = normalize(Y - d*dot(d,Y))     1 transcendental,   12 ALU
-    direita = normalize(cross(cima,d))   1 transcendental,   12 ALU
-    5 discos (escala + soma + normalize) 5 transcendentais,  75 ALU
-
-  total por fragmento, 10 nuvens:  110 transcendentais + 1020 ALU
-  somar os discos (o que ja havia):                          900 ALU
-  ~2360 ops contra ~900 hoje
-```
-
-Ou seja: **somar os discos é a parte barata, posicioná-los é a cara**. E traria de volta 110 `sin`/`cos`/`normalize` por fragmento, exatamente o que este arquivo foi limpo para não ter. Por isso o laço do shader só soma, e todo o posicionamento acontece uma vez no JavaScript.
-
-O array entra como uniform, que é o mesmo padrão que o próprio three usa para as luzes:
+### O sol
 
 ```js
-   uniform vec4 uCloudDiscs[CLOUD_DISCS];
-```
+      color += uSunColor * body(direction, uSunDirection, uSunRadius, uSunGlow) * uSunOpacity;
 
-`CLOUD_DISCS` chega como `#define`, não como uniform, porque GLSL exige que o tamanho de um array e o limite de um laço sejam constantes de compilação. O valor é tirado do próprio array no construtor, então os dois não têm como divergir.
-
-### O teste de banda, que é onde está o ganho
-
-```js
-      if (direction.y > uCloudBand.x && direction.y < uCloudBand.y) {
-```
-
-Toda nuvem vive entre duas elevações, então para um fragmento que olha acima ou abaixo dessa faixa o laço inteiro é trabalho jogado fora. `uCloudBand` carrega o menor e o maior `y` que qualquer disco alcança, calculado junto com eles — de 0,229 a 0,841, ou seja, elevação de 13° a 57°.
-
-Ramificação em fragment shader custa quando a *warp* diverge, mas esta divide a tela ao longo de duas linhas horizontais, então só os fragmentos nessas duas emendas pagam. Medida a fração de tela que entra no laço, com FOV 60° e 16:9:
-
-```
-  pitch -15 graus:   1% entra,  99% pula
-  pitch  -5 graus:  18% entra,  82% pula
-  pitch   0 graus:  26% entra,  74% pula
-  pitch  20 graus:  57% entra,  43% pula
-  pitch  35 graus:  77% entra,  23% pula
-```
-
-Olhando para o horizonte — que é a maior parte do tempo num pátio — **três quartos da tela não executam o laço**. É de longe a maior economia das três, e só é possível porque as nuvens são estáticas: a faixa pode ser calculada uma vez.
-
-### O corte
-
-```js
-         clouds = smoothstep(uCloudCover, uCloudCover + 0.32, clouds);
-```
-
-Os discos do corpo empilham bem acima de 1,0 onde se sobrepõem, e uma corcova isolada chega a 1,0, então este corte é o que transforma o campo somado numa silhueta.
-
-Ele tem efeito direto no formato, não só no tamanho: **subir** encolhe todas as nuvens e aprofunda o entalhe entre as corcovas; **descer** incha até as corcovas se fundirem no corpo e a nuvem voltar a ser um montículo. Em 0,28 o entalhe aparece sem as corcovas se descolarem.
-
-A rampa é estreita (0,32) de propósito: nuvem de desenho tem contorno definido, não esfumaçado.
-
-Note que o corte e o apagamento do horizonte ficam **dentro** do `if`. Fora da faixa `clouds` continua zero, e `smoothstep` de zero daria zero de qualquer jeito — então deixá-los lá dentro economiza mais dois `smoothstep` por fragmento fora da faixa, de graça.
-### Brilho do sol
-
-```js
       float alignment = max(dot(direction, uSunDirection), 0.0);
-      color += uSunColor * pow(alignment, 24.0) * 0.25;
       color += uSunColor * pow(alignment, 4.0) * 0.08;
 ```
 
-Isto é o brilho atmosférico, **não o sol**. O disco é um objeto separado (ver `BODY_*` e `_createBody`), porque ele precisa continuar em tela enquanto esta cúpula já está desaparecendo. O que fica aqui é só a parte que é genuinamente céu: luz espalhada pelo ar perto do sol.
+Duas contribuições com papéis distintos. A primeira é o **corpo**: disco mais halo próximo, apagado pela banda de horizonte via `uSunOpacity`.
 
-São duas potências do produto escalar, não uma:
-
-- `pow(alignment, 24.0)` é o halo apertado, logo em volta do disco;
-- `pow(alignment, 4.0)` é o espalhamento largo, que cobre um quadrante inteiro do céu de forma fraca. É ele que avermelha a região do horizonte quando o sol mergulha nela, porque nessa hora o quadrante aquecido *é* o horizonte.
-
-`uSunDirection` segue a trajetória do objeto sol, não a luz direcional da cena — às 10:00 as duas coincidem exatamente, e depois a elevação se separa.
+A segunda é o **espalhamento atmosférico largo**. `pow(alignment, 4.0)` cai à metade a uns 60° do sol, ou seja cobre um quadrante inteiro do céu com um banho quente de 8%. É o que faz a região em volta do sol esquentar quando ele desce, e ele **não** é multiplicado por `uSunOpacity`: o brilho no céu persiste um instante depois de o disco desaparecer, que é o comportamento certo para um crepúsculo.
 
 ### Saída e color space
 
@@ -253,17 +176,31 @@ São duas potências do produto escalar, não uma:
       #include <colorspace_fragment>
 ```
 
-Esses dois `#include` são obrigatórios e a razão não é óbvia. Conferido no build: `colorspace_fragment` é o trecho `gl_FragColor = linearToOutputTexel( gl_FragColor );`, e ele aparece **escrito dentro do código-fonte de cada material nativo** do three. Um `ShaderMaterial` customizado **não o recebe automaticamente** — o que o three fornece sozinho é apenas a função `linearToOutputTexel` no prefixo.
+Estes dois `#include` são **obrigatórios e fáceis de esquecer**. `ShaderMaterial` não os insere sozinho, ao contrário dos materiais embutidos do three. Sem eles o céu sairia em espaço linear enquanto o resto da cena passa pela conversão para sRGB, e o resultado é um céu visivelmente mais escuro e dessaturado que tudo em volta — um bug que aparece como "escolhi a cor errada no config" e manda a pessoa ajustar o número errado por meia hora.
 
-Sem esses `#include`, esta cúpula ficaria em espaço linear enquanto todo o resto da cena é convertido para sRGB na saída, e o céu renderizaria visivelmente **mais escuro e mais saturado** do que tudo ao redor. O `tonemapping_fragment` é no-op hoje (o renderer usa `NoToneMapping`) e está ali para o caso de alguém ligar tone mapping depois.
+---
 
-Os `#include` funcionam porque o three roda `resolveIncludes()` em todo material; a exceção seria um `RawShaderMaterial`, que também não receberia o prefixo com a função.
+## `NIGHT_FRAGMENT_SHADER` (linhas 53-98)
 
-## `NIGHT_FRAGMENT_SHADER` (linhas 71-108)
+Mesma estrutura, mais quatro uniforms: `uOpacity`, que é o alfa da cúpula inteira, e os três parâmetros do campo de estrelas.
 
-A cúpula noturna: gradiente escuro, o campo de estrelas fixo e o brilho da lua. Transparente, e é a opacidade dela que faz o cruzamento das duas.
+### `hash31` (linhas 66-70)
 
-### `starField` (linhas 81-90)
+```js
+   float hash31(vec3 p) {
+      vec3 p3 = fract(p * 0.1031);
+      p3 += dot(p3, p3.zyx + 31.32);
+      return fract((p3.x + p3.y) * p3.z);
+   }
+```
+
+Ruído pseudoaleatório de três entradas para uma saída. Fica aqui, e não no `COMMON_GLSL`, porque só o campo de estrelas o chama — o shader do dia não o carrega.
+
+A versão clássica deste hash multiplica por um vetor grande e tira o `fract` de um `sin` — e `sin` de argumento gigante é justamente onde drivers divergem, porque a precisão do seno se degrada longe da origem e cada fabricante degrada de um jeito diferente. Esta variante **não usa `sin` nenhum**: só `fract`, `dot` e multiplicação.
+
+O requisito aqui não é qualidade estatística, é **determinismo**: a mesma célula do céu tem que devolver o mesmo número em qualquer máquina, ou as estrelas aparecem em lugares diferentes na banca e no laptop de quem escreveu.
+
+### `starField` (linhas 72-81)
 
 ```js
    float starField(vec3 direction) {
@@ -278,116 +215,48 @@ A cúpula noturna: gradiente escuro, o campo de estrelas fixo e o brilho da lua.
    }
 ```
 
-Uma estrela por célula cúbica do espaço de direções, no **centro** da célula, e só nas células que o hash seleciona. **Nada é armazenado em lugar nenhum**: o campo é recalculado a partir da direção de visão em todo frame e sai idêntico sempre — que é exatamente o que torna as estrelas estáticas. Milhares delas pelo preço de um hash.
+A técnica é **grade de células**, que é como se faz campo de estrelas sem guardar lista nenhuma. Multiplicar a direção por `uStarDensity` (110) divide a esfera numa grade; `floor(p)` dá o índice da célula e `fract(p)` dá a posição dentro dela.
 
-Linha por linha:
+- `present` decide se aquela célula tem estrela: o hash do índice é um número fixo em [0,1), e `step` o compara com `1 - uStarCoverage`. Com `starCoverage: 0.055`, 5,5% das células passam. A esfera visível cruza cerca de `4π·110² ≈ 152 mil` células, o que dá ~8000 estrelas.
+- `core` desenha a estrela: distância ao centro da célula, invertida por `smoothstep`. Com uma célula abrangendo `1/110` rad (~0,52°), `starSize: 0.18` dá cerca de 1,7 pixel a 1080p com FOV de 60° — pequeno o bastante para ler como estrela, grande o bastante para não serrilhar e piscar.
 
-- `direction * uStarDensity` e `floor` identificam a célula. O céu visível atravessa cerca de `4 · π · densidade²` células, então `uStarDensity = 110` dá ~152 mil candidatas.
-- `step(1.0 - uStarCoverage, hash31(floor(p)))` decide se **existe** estrela nessa célula. `step` em vez de um `if` por escolha: sem ramificação, todo fragmento segue o mesmo caminho, que é o que a GPU prefere. Com `uStarCoverage = 0.055`, sobram ~8 mil estrelas.
-- `length(fract(p) - 0.5)` é a distância até o centro da célula, e `core` é o perfil radial com borda suave. A suavidade é necessária, não cosmética: uma estrela de ~1,7 pixel com borda dura cintilaria por *aliasing* em vez de por desenho.
+Note que a estrela fica sempre no **centro** da célula, não num ponto sorteado dentro dela. Isso deixa um padrão de grade levemente perceptível se você procurar, e foi aceito: sortear a posição custaria mais dois hashes por fragmento, e a 0,52° de célula a regularidade não se lê.
 
-Duas simplificações em relação à versão anterior:
-
-- **a estrela fica no centro da célula**, em vez de num deslocamento sorteado. Isso é o que corta de cinco hashes para **um**. O espaçamento fica regular como efeito colateral, mas como só 5,5% das células têm estrela, a grade nunca se torna visível;
-- **não há cintilação.** O termo `sin(uTime * ...)` com fase por estrela foi removido junto com o `uTime`.
-
-### `main` (linhas 92-106)
+### `main` (linhas 83-97)
 
 ```js
-      vec3 color = mix(uHorizonColor, uZenithColor, pow(height, 0.6));
-
       color += vec3(starField(direction) * smoothstep(0.02, 0.25, direction.y));
+
+      color += uMoonColor * body(direction, uMoonDirection, uMoonRadius, uMoonGlow) * uMoonOpacity;
 ```
 
-As estrelas são atenuadas perto do horizonte por `smoothstep(0.02, 0.25, direction.y)`, onde atmosfera real as extinguiria. Também esconde o fato de que as células ficam esticadas lá embaixo.
+As estrelas apagam perto do horizonte pelo `smoothstep(0.02, 0.25, direction.y)`, usando `direction.y` **cru**, sem passar pelo `height`. Ali o clamp seria inútil, porque `smoothstep` já devolve 0 abaixo da borda inferior — quem precisa do clamp é o `pow`, não o `smoothstep`.
 
-```js
-      float alignment = max(dot(direction, uMoonDirection), 0.0);
-      color += uMoonColor * pow(alignment, 40.0) * 0.14;
-```
-
-Mesma divisão da cúpula diurna: o brilho é céu, o disco é objeto próprio. Mais apertado (expoente 40 contra 24) e mais fraco (0,14 contra 0,25) porque a lua espalha muito menos luz no ar em volta dela, e não tem o termo largo de quadrante.
+A lua usa a mesma função `body` do sol, com a sua própria direção, raio e halo.
 
 ```js
       gl_FragColor = vec4(color, uOpacity);
 ```
 
-O alpha é `uOpacity`, e é esse único valor que executa a transição entre dia e noite. O trecho `colorspace_fragment` preserva o alpha (converte só `.rgb`), então a conversão de cor não interfere no cruzamento.
+A diferença estrutural em relação ao dia: a cúpula noturna é **transparente**, e `uOpacity` é o que faz o cruzamento. O material tem `transparent: true` e `renderOrder = -1` contra o `-2` do dia, então a noite é composta **por cima** do dia. Toda a transição dia/noite é esta linha.
 
-## `BODY_VERTEX_SHADER` (linhas 110-117)
+---
 
-```js
-   varying vec2 vUv;
-
-   void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-   }
-```
-
-Trivial de propósito: só repassa a UV do quad. O `uv` vem como atributo padrão da `PlaneGeometry`, e o three liga atributos por nome mesmo num `ShaderMaterial`.
-
-`vUv` é declarado tanto aqui quanto no fragment shader — isso é obrigatório para um `varying`, e é diferente do caso de `vDirection`, que aparece uma vez por *estágio* porque o `COMMON_GLSL` já o declara pelo lado do fragment.
-
-## `BODY_FRAGMENT_SHADER` (linhas 119-139)
+## `chordRadius` (linhas 100-102)
 
 ```js
-      float d = length(vUv - 0.5) * 2.0;
-
-      float disc = 1.0 - smoothstep(uDiscEdge * 0.92, uDiscEdge, d);
-
-      float halo = pow(max(1.0 - d, 0.0), 2.5) * uGlow;
-
-      gl_FragColor = vec4(uColor * (disc + halo) * uOpacity, 1.0);
+function chordRadius(angularRadius) {
+   return 2 * Math.sin(angularRadius / 2);
+}
 ```
 
-Um disco macio com halo, e cada linha tem uma restrição por trás:
+Converte o raio angular do config no raio de corda que o `body` compara, pela identidade `corda = 2·sen(θ/2)`. Chamada duas vezes no construtor e nunca mais.
 
-- `d` vale 0 no centro do quad e 1 no meio da aresta. Nos cantos passa de 1 (chega a √2), o que importa para a linha do halo.
-- `disc` é 1 dentro do raio `uDiscEdge` e 0 fora, com uma rampa curta de 8% para a borda sofrer *antialiasing* em vez de mostrar a escadinha de pixels do próprio quad.
-- `halo` usa `max(1.0 - d, 0.0)`, e esse `max` **é obrigatório**: ele força o halo a chegar a zero na aresta do quad. Sem isso, o contorno quadrado do quad ficaria visível contra o céu.
-- a saída usa **blending aditivo**, então o alpha fica em 1 e a intensidade viaja na cor. Com alpha tradicional, o sol seria um disco chapado colado no céu; aditivo é o que o faz ler como fonte de luz. `uOpacity` é dirigido pela elevação do próprio corpo.
+A conversão foi verificada contra a versão com billboard, que dimensionava o *quad* por `distance * tan(angularRadius)`: os dois caminhos dão **2,5783°** para o sol e **2,8648°** para a lua, com erro de 0,0e+0 rad. O tamanho aparente dos corpos é idêntico ao da versão anterior.
 
-## `GOLDEN_ANGLE` (linhas 141-141)
+---
 
-```js
-const GOLDEN_ANGLE = 137.50776405003785;
-```
-
-O passo de azimute entre uma nuvem e a seguinte, e **não** uma seed aleatória — deliberadamente.
-
-Dez azimutes sorteados se agrupam. Medido sobre 2000 seeds, duas nuvens caem a menos de 10° uma da outra em **95% dos sorteios**, o que deixa as duas sobrepostas de um lado e uma área pelada do outro:
-
-```
-  angulo de ouro:  menor separacao 20.1 graus, sempre
-  seed aleatoria:  menor separacao media 3.5 graus, pior caso 0.0
-                   duas nuvens a menos de 10 graus em 95% das seeds
-```
-
-O ângulo de ouro é a rotação mais irracional que existe, então nunca repete e nunca agrupa — é o mesmo motivo pelo qual folhas e sementes crescem nesse ângulo. E é **reproduzível**, o que importa num céu que vai ser apresentado: seed aleatória significaria céu diferente a cada carregamento.
-
-## `CLOUD_PROFILES` (linhas 143-158)
-
-Os dois formatos, em unidades de escala: `u` na horizontal, `v` na vertical, `r` o raio. Estavam no shader como vetores literais; agora são dados em JavaScript, e é o `buildCloudDiscs` que os coloca na esfera.
-
-A regra de construção e as duas silhuetas estão descritas na seção do shader do dia, acima.
-
-## `buildCloudDiscs` (linhas 165-200)
-
-```js
-      CLOUD_UP.set(0, 1, 0).addScaledVector(CLOUD_CENTRE, -CLOUD_CENTRE.y).normalize();
-      CLOUD_RIGHT.crossVectors(CLOUD_UP, CLOUD_CENTRE).normalize();
-```
-
-O laço que substituiu a tabela literal. Para cada nuvem: um azimute pelo ângulo de ouro, uma elevação e uma escala de sequências deterministas, um perfil alternado entre os dois, e um espelhamento a cada terceira.
-
-As duas linhas acima são o miolo. Um perfil é desenhado num plano 2D, mas precisa ser colocado numa esfera — então é preciso de um **referencial tangente** no ponto da nuvem: "cima" é a parte do eixo Y do mundo perpendicular ao centro, "direita" é o produto vetorial dos dois. Sem isso os perfis seriam dispostos nos eixos do mundo e sairiam tortos em qualquer nuvem que não estivesse ao norte.
-
-A função também devolve a **banda**: o menor e o maior `y` que qualquer disco alcança, com uma folga de 0,02 de cada lado para um disco na borda não ter a franja cortada pelo teste. É o que o shader usa para pular o laço.
-
-Rodar isto aqui em vez de no shader é o argumento de desempenho inteiro, e está medido na seção do laço.
-
-## `bodyDirection` (linhas 202-211)
+## `bodyDirection` (linhas 104-113)
 
 ```js
 function bodyDirection(arc, phase, target) {
@@ -402,164 +271,125 @@ function bodyDirection(arc, phase, target) {
 }
 ```
 
-A direção de um corpo celeste num dado ponto da transição, interpolando elevação e azimute entre os dois extremos definidos em `config.js`.
+Interpola elevação e azimute linearmente ao longo da fase e converte de esférico para cartesiano. Escreve num `target` recebido de fora em vez de devolver um `Vector3` novo, para não alocar duas vezes por quadro.
 
-A convenção esférica é **a mesma** de `DayNightSystem.sunPosition`, de propósito: é isso que permite comparar diretamente os números de `SHADERS.sky.bodies` com os de `LIGHTING`, e é por isso que a trajetória do sol começa exatamente nos 58°/52° da `LIGHTING.day`.
+A escolha de **interpolar os ângulos, e não os vetores**, é o que mantém o movimento uniforme: `lerp` entre dois vetores unitários passaria por dentro da esfera e aceleraria no meio do arco.
 
-O vetor sai unitário sem precisar de `normalize()`, porque `cos²e·cos²a + sin²e + cos²e·sin²a = cos²e + sin²e = 1`. Escreve direto no `target` para não alocar.
+Os arcos foram verificados ponta a ponta contra o `config.js`, com erro menor que 1e-9 nas seis extremidades, e ao longo de 2000 passos o sol **só desce** (zero subidas) com passo máximo de 1,66e-3 entre quadros consecutivos — sem salto.
 
-## `SkyDome`: construtor (linhas 214-277)
+---
 
-### Material e malha do dia
+## `SkyDome`: construtor (linhas 116-173)
 
-```js
-      const dayGeometry = new THREE.SphereGeometry(sky.radius, sky.segments, sky.segments / 2);
-      this.dayMaterial = new THREE.ShaderMaterial({
-         vertexShader: VERTEX_SHADER,
-         fragmentShader: COMMON_GLSL + DAY_FRAGMENT_SHADER,
-         side: THREE.BackSide,
-         depthWrite: false,
-      });
-```
+Monta as duas malhas. Os pontos que não são óbvios:
 
-Cada propriedade está ali por um motivo:
+- **`side: THREE.BackSide`** nas duas. A câmera está *dentro* da esfera, então é a face interna que precisa ser desenhada.
 
-- **`side: THREE.BackSide`** porque a câmera está *dentro* da esfera. Com o padrão `FrontSide`, as faces voltadas para o jogador seriam descartadas e o céu não apareceria.
-- **`depthWrite: false`** para que a cúpula nunca possa ocultar geometria do mundo, independentemente de como o renderer ordene os objetos. O **teste** de profundidade continua ligado, então qualquer coisa mais próxima simplesmente desenha por cima. Na prática a cúpula opaca é desenhada por último no passe opaco (ordenado de perto para longe) e só preenche os pixels onde nada mais foi desenhado — o que também significa que **o custo do céu escala com quanto céu está em tela**, não com a resolução da janela.
-- **`fragmentShader: COMMON_GLSL + DAY_FRAGMENT_SHADER`** — a concatenação simples é o que compartilha `hash31` e `puff` sem repetição; é também por isso que `vDirection` é declarado só em `COMMON_GLSL`.
-- **`frustumCulled = false`** porque a esfera envolve a câmera. O teste de frustum do three usa a esfera envolvente do objeto, e um objeto que contém a câmera é um caso em que o teste não ajuda e pode descartar indevidamente.
-- **`renderOrder = -2`** e `-1` para a noite: as duas cúpulas antes de tudo, e a noite depois do dia. A ordem já sairia correta pelo fato de a noite ser transparente, mas deixá-la explícita custa duas linhas e protege a intenção.
-- **`segments: 48`** é baixo de propósito. Todo o detalhe visível é produzido no fragment shader.
-- **nenhum `defines`.** Havia um `SKY_OCTAVES` quando existia fBm; com o ruído fora, não há mais nada para parametrizar em tempo de compilação.
+- **`depthWrite: false`** nas duas. O céu não deve escrever no *depth buffer*, ou passaria a ocluir geometria legítima por estar a 900 unidades.
 
-O raio, lido de `SHADERS.sky.radius = 900`, tem **duas restrições** registradas no `config.js`: tem que ficar abaixo de `CAMERA.far` (1000), ou a cúpula é recortada; e acima da metade da extensão do plano de água, ou a borda distante da água aparece para fora do horizonte.
+- **`frustumCulled = false`** nas duas. A esfera tem 900 de raio e segue a câmera; o teste de *frustum* do three só gastaria tempo para sempre responder "visível".
 
-A cúpula noturna é igual, com `transparent: true`, raio `sky.radius * 0.995` (redundância contra empate no teste de profundidade) e `visible = false` no nascimento, já que o jogo começa às 10:00.
+- **`renderOrder = -2` para o dia e `-1` para a noite**, nessa ordem, porque a noite é transparente e tem que ser composta depois.
 
-### Direções e corpos
+- **A esfera da noite tem raio `sky.radius * 0.995`**, ligeiramente menor. Se as duas tivessem o mesmo raio, as faces coincidiriam e o *z-fighting* apareceria como manchas piscando na transição. Meio por cento a menos resolve sem efeito visual, já que ambas estão longe demais para a diferença se ler.
 
-```js
-      this.sunDirection = new THREE.Vector3(0, 1, 0);
-      this.moonDirection = new THREE.Vector3(0, -1, 0);
+- **`this.night.visible = false`** de saída: o jogo começa de dia.
 
-      this.sun = this._createBody(sky.bodies, sky.bodies.sun, 'Sun');
-      this.moon = this._createBody(sky.bodies, sky.bodies.moon, 'Moon');
-```
+- **`uSunColor` vem de `bodies.sun.color`**, não de uma cor separada no bloco `day`. Com o disco dentro do shader diurno, a mesma cor serve ao corpo e ao brilho atmosférico, e manter cor, raio angular e halo juntos em `bodies.sun` deixa um único lugar que define o sol.
 
-As direções de viagem são **campos**, não rascunho de módulo, porque o `update()` precisa delas em todo frame — inclusive nos frames em que a fase não mudou, que são a maioria.
+---
 
-Note o que **não** está aqui: nenhum acumulador de tempo. A versão anterior mantinha um `this.elapsed` próprio, de propósito, porque alimentava `uTime`. Sem animação nas cúpulas, não há relógio nenhum neste módulo.
-
-## `_createBody` (linhas 279-304)
-
-```js
-      const discRadius = bodies.distance * Math.tan(body.angularRadius);
-      const size = (2 * discRadius) / bodies.discEdge;
-```
-
-Essas duas linhas são a conversão que permite o `config.js` falar em **radianos** em vez de em unidades de mundo. O raciocínio invertido: o disco sólido do shader termina em `discEdge` da meia-largura do quad, e esse disco precisa subtender `angularRadius` visto de `distance` de distância.
-
-Manter o config em radianos tem valor concreto: dá para comparar com o tamanho angular real do sol (~0,0047 rad) e ver de imediato que o nosso é deliberadamente ~10× maior, porque o real renderizaria como um pixel apagado.
-
-```js
-      mesh.renderOrder = 0;
-```
-
-Contra o `-2` e `-1` das cúpulas: dentro do passe transparente, os corpos são desenhados **depois** das duas. É exatamente isso que deixa o sol poente visível por cima do céu noturno que está entrando — o objetivo inteiro de ele ser um objeto separado.
-
-## `setPhase` (linhas 306-323)
+## `setPhase` (linhas 175-191)
 
 ```js
    setPhase(nightFactor) {
-      const night = Math.min(1, Math.max(0, nightFactor));
+      const night = THREE.MathUtils.clamp(nightFactor, 0, 1);
       const { bodies } = SHADERS.sky;
-
-      this.nightMaterial.uniforms.uOpacity.value = night;
-
-      bodyDirection(bodies.sun, night, this.sunDirection);
-      bodyDirection(bodies.moon, night, this.moonDirection);
-
-      this._fadeBody(this.sun, this.sunDirection.y, bodies, 1);
-      this._fadeBody(this.moon, this.moonDirection.y, bodies, night);
-
-      this.dayMaterial.uniforms.uSunDirection.value.copy(this.sunDirection);
-      this.nightMaterial.uniforms.uMoonDirection.value.copy(this.moonDirection);
-
-      this.night.visible = night > 0.01;
-      this.day.visible = night < 0.9;
-   }
 ```
 
-Chamado pelo `DayNightSystem` sempre que a hora muda — **não** a cada frame, porque a fase só muda durante a transição. Com as cúpulas estáticas, este método é o único lugar do módulo onde algo muda de aparência.
-
-O argumento recebido é o termo `dusk` daquele sistema, que é `t * t`, e não o `t` cru. A escolha importa em dois lugares:
-
-- **para as cores**, com a curva quadrática o céu mantém a luz do dia durante a primeira parte da transição e escurece depressa no fim, que é a mesma curva que a intensidade do sol e a cor ambiente já seguem;
-- **para as trajetórias**, parametrizar pelo `dusk` em vez de pelo `t` é o que trava o poente na mesma curva das cores do céu, de modo que o sol encontra o horizonte exatamente no instante em que o céu noturno termina de chegar.
-
-Sol e lua percorrem trajetórias **próprias**, independentes da luz que projeta sombra, porque nenhuma direção única consegue ao mesmo tempo se pôr no oeste e nascer no leste.
-
-As duas opacidades têm regras diferentes, de propósito:
-
-- o **sol** desvanece só pela elevação, então continua visível enquanto mergulha no horizonte mesmo com a cúpula diurna atrás dele já indo embora;
-- a **lua** tem o fator `night` multiplicado por cima, porque uma lua não deveria estar pendurada num céu matinal claro.
-
-As duas últimas linhas desligam a cúpula que não contribui nada, e valem milissegundos reais: durante a transição **as duas estão sombreando**, que é o maior custo sustentado do lapso.
-
-O limiar do dia é `0.9`, não `0.99`. Nesse ponto a cúpula noturna já está 90% opaca por cima dela, então o último décimo da contribuição diurna é 10% de uma cor que já está quase coberta — desligar ali devolve o shader do dia inteiro para o trecho final da transição. Baixar muito além de 0,9 começa a aparecer como degrau.
-
-## `_fadeBody` (linhas 325-330)
+Único ponto de entrada da fase, chamado pelo `DayNightSystem` via `setPhaseListener`. O `clamp` é defensivo: o chamador já entrega `t²` em [0,1], mas um uniform com `NaN` apaga o céu inteiro de um jeito difícil de diagnosticar.
 
 ```js
-   _fadeBody(mesh, height, bodies, extraFade) {
-      const opacity = THREE.MathUtils.smoothstep(height, bodies.fadeFrom, bodies.fadeTo) * extraFade;
-
-      mesh.material.uniforms.uOpacity.value = opacity;
-      mesh.visible = opacity > 0.002;
-   }
+      const sun = bodyDirection(bodies.sun, night, dayUniforms.uSunDirection.value);
+      dayUniforms.uSunOpacity.value = THREE.MathUtils.smoothstep(sun.y, bodies.fadeFrom, bodies.fadeTo);
 ```
 
-Apaga um corpo conforme ele se aproxima do horizonte, usando a componente `y` da direção (o seno da elevação) como entrada.
+`bodyDirection` escreve **direto no `Vector3` do uniform**. Antes havia um campo `this.sunDirection` que recebia a direção e era copiado para o uniform logo depois — dois lugares guardando a mesma coisa, mantidos em sincronia por um `.copy()`. Como `Vector3.set` devolve o próprio vetor, o `const sun` sai de graça como apelido curto para ler o `.y` na linha seguinte.
 
-A faixa começa **abaixo** da elevação 0 de propósito, e a razão é concreta: lá a `bodies.distance` não existe terreno para esconder um corpo. Um corpo deixado numa elevação negativa ficaria pendurado visivelmente *embaixo* da linha do horizonte, em vez de ter se posto. Deixá-lo mergulhar um pouco abaixo da linha enquanto já está fraco lê como extinção atmosférica.
+A banda `fadeFrom = -0.05` até `fadeTo = 0.10` desvanece o corpo ao encostar no horizonte, em termos do `y` da direção — cerca de −2,9° a 5,7°. Ela desce **abaixo de zero** de propósito: nada na cena esconde um corpo na linha do horizonte, então o apagamento é o que tem de removê-lo, e deixá-lo afundar um pouco já fraco lê como extinção atmosférica em vez de um disco sendo desligado.
 
-A faixa `-0.05 .. 0.10` corresponde a mais ou menos −2,9° a 5,7° de elevação. **Alargar essa faixa é o que torna o poente mais longo**, até o teto imposto por `LIGHTING.transitionDuration`.
+```js
+      this.night.visible = night > 0.01;
+      this.day.visible = night < 0.98;
+```
 
-## `update` (linhas 332-341)
+Estes dois testes são **otimização de verdade, não arrumação**. Sem eles, as duas cúpulas sombreiam a tela cheia durante todo o jogo, e o fragment shader de uma delas está sempre produzindo cor que o blend vai descartar. Com eles, só uma das duas roda fora da janela de transição.
+
+O limite de `0.98` no dia — e não `0.9`, que seria o bastante — existe porque o sol agora mora dentro da cúpula diurna. Em `night = 0.9` o disco ainda tem 47,7% de opacidade própria; cortar a cúpula ali apagaria o que resta dele de um quadro para o outro. Em `0.98` o salto residual fica abaixo do perceptível.
+
+---
+
+## `update` (linhas 193-196)
 
 ```js
    update(camera) {
       camera.getWorldPosition(this.day.position);
       this.night.position.copy(this.day.position);
-
-      const { distance } = SHADERS.sky.bodies;
-      this.sun.position.copy(this.day.position).addScaledVector(this.sunDirection, distance);
-      this.moon.position.copy(this.day.position).addScaledVector(this.moonDirection, distance);
-      this.sun.lookAt(this.day.position);
-      this.moon.lookAt(this.day.position);
    }
 ```
 
-**Não recebe `delta`**, e é o resumo mais curto do que esta versão é: com nuvens e estrelas estáticas, nada nas cúpulas é animado, então não há relógio a avançar. O que sobra por frame é puramente geométrico.
+Quatro linhas, e são o que mantém a ilusão. As cúpulas são cravadas na posição da câmera todo quadro, então o céu nunca se aproxima: andar 50 metros pelo pátio não muda nada, porque o jogador está sempre no centro exato da esfera.
 
-`camera.getWorldPosition(...)` em vez de `camera.position.clone()` porque o `main.js` passa `cameraManager.getActiveCamera()` — e `getWorldPosition` responde certo tanto para a câmera em primeira pessoa quanto para a orbital, sem o módulo precisar saber a diferença. Também escreve direto no destino, sem alocar.
+`getWorldPosition` em vez de `camera.position` porque a câmera pode estar dentro de um grupo pai, e o que importa é a posição no mundo.
 
-Os corpos celestes são reposicionados ao longo da própria direção, partindo da câmera, e giram para encará-la (`lookAt`, que alinha o +Z do plano com a câmera — a `PlaneGeometry` tem a normal em +Z, então isso é exatamente o *billboard* que se quer). As duas coisas precisam acontecer todo frame: andar invalida a posição, e virar a cabeça invalida o billboard.
+Note que **não recebe `delta`**. Não há nada neste módulo que dependa de tempo decorrido — a fase vem de fora, por `setPhase`.
 
-## `dispose` (linhas 343-350)
+---
+
+## `dispose` (linhas 198-205)
 
 ```js
    dispose() {
-      this.scene.remove(this.day, this.night, this.sun, this.moon);
+      this.scene.remove(this.day, this.night);
 
-      for (const mesh of [this.day, this.night, this.sun, this.moon]) {
+      for (const mesh of [this.day, this.night]) {
          mesh.geometry.dispose();
          mesh.material.dispose();
       }
    }
 ```
 
-Libera as quatro geometrias e os quatro materiais. Nada no jogo chama este método hoje — o céu vive enquanto a página vive — mas ele existe pelo mesmo motivo que `disposeDartMesh` em [`dartFactory.md`](dartFactory.md): quem cria recurso de GPU oferece o caminho de volta.
+Remove da cena e libera geometria e material. Não é chamado no jogo — existe para o módulo ser testável e para não deixar vazamento se alguma hora o nível for recarregado.
+
+---
+
+## O custo de não ter corpos separados
+
+Esta é a decisão mais discutível do arquivo, e os números estão medidos.
+
+A cúpula noturna é composta **por cima** da diurna com alfa crescente. Como o disco do sol mora dentro da cúpula diurna, ele é progressivamente **encoberto** conforme a noite entra. O que sobra do brilho do sol na tela é a opacidade dele multiplicada por `(1 − night)`:
+
+```
+  night   elev    opacidade propria   o que chega na tela
+   0.00   58.0         1.000                1.000
+   0.25   42.3         1.000                0.750
+   0.50   26.5         1.000                0.500
+   0.80    7.6         1.000                0.200
+   0.90    1.3         0.477                0.048
+   1.00   -5.0         0.000                0.000
+```
+
+No pior ponto, a 3,2 s de um lapso de 4 s, **o sol está a 20% do brilho que teria como billboard**. O efeito é que ele não se põe: ele se dissolve no meio do céu. Quem conhece a versão anterior nota.
+
+A **lua não perde nada**. Como billboard ela precisava de um fator `extraFade = night` próprio; dentro da cúpula noturna o alfa da própria cúpula faz exatamente esse papel, e a diferença medida entre as duas versões ao longo de toda a transição é 0,0e+0.
+
+O que a troca rendeu, do lado diurno:
+
+- **custo por fragmento: ~798 → ~55 operações** (−93,1%), contando a remoção das nuvens junto;
+- **uniform vectors no fragment: 56 → 7** — o mínimo garantido em WebGL2 é 224, então os 56 nunca foram um problema aqui, mas a folga passou a ser grande;
+- **objetos de céu na cena: 4 → 2**, e portanto até dois *draw calls* a menos, mais dois `lookAt` por quadro a menos.
+
+Se o apagamento do poente incomodar, o caminho é trazer **só o sol** de volta como billboard e deixar a lua dentro da cúpula noturna, onde ela não paga nada.
 
 ---
 
@@ -567,75 +397,29 @@ Libera as quatro geometrias e os quatro materiais. Nada no jogo chama este méto
 
 ### `dayNightSystem.js`
 
-Ganhou o campo `onPhaseChange`, o método `setPhaseListener(listener)` e uma linha no fim de `_apply`. O método dispara o listener **imediatamente** ao assinar, e isso é necessário: o construtor do `DayNightSystem` roda `_apply()` antes de o `main.js` ter tido chance de conectar nada, então um listener que só esperasse a próxima mudança mostraria o céu errado até o jogador apertar `H` pela primeira vez.
-
-O listener recebe `(dusk, sunPosition)`. A cúpula usa só o primeiro — ela tem as próprias trajetórias — e o segundo é consumido pelo [`waterSurface.js`](waterSurface.md).
+Ganhou `onPhaseChange`, `setPhaseListener(listener)` e uma chamada ao fim de `_apply`. O listener é disparado imediatamente no registro, para o céu já nascer na fase correta em vez de esperar o primeiro quadro de transição.
 
 ### `main.js`
 
-Um `import`, um `new SkyDome(scene)`, a linha que assina o listener, e `skyDome.update(cameraManager.getActiveCamera())` no laço de render — **sem `delta`**, porque não há mais o que animar.
+Uma linha de `import`, um `new SkyDome(scene)`, um `skyDome.setPhase(dusk)` dentro do listener e um `skyDome.update(cameraManager.getActiveCamera())` no laço.
 
 ### `config.js`
 
-O bloco `SHADERS.sky`. Com a simplificação saíram `cloudOctaves`, `cloudScale`, `cloudSpeed`, `nebulaOctaves`, `nebulaColor` e `twinkleSpeed`; `cloudCover` mudou de significado (era corte sobre um campo de ruído, agora é corte sobre a soma dos discos).
-
----
-
-## O que a simplificação custou e rendeu
-
-Medido contra a versão anterior, por fragmento:
-
-```
-                     COM RUIDO     AGORA
-  DIA    hash             24           0
-         discos            0          50
-  NOITE  hash              5           1
-
-  operacoes escalares aproximadas (hash ~25, disco ~18)
-  DIA        ~600  ->  ~900     1.5x MAIS CARO
-  NOITE      ~125  ->   ~37     3.4x mais barato
-  TRANSICAO  ~725  ->  ~937     1.3x mais caro
-```
-
-A conta da versão com ruído ignora a interpolação bilinear dentro do `valueNoise` (~15 operações por chamada), então é conservadora a favor dela — o ganho real é maior.
-
-O shader do dia hoje é **mais caro** que a versão com ruído, e isso é resultado de escolhas sucessivas, não de descuido. O caminho foi:
-
-```
-  5 nuvens x 3 discos = 15    ~270 ops    (a simplificacao inicial)
- 14 nuvens x 2 discos = 28    ~504 ops    (menores e mais numerosas)
- 10 nuvens x 5 discos = 50    ~900 ops    (com o formato da referencia)
-```
-
-O formato de nuvem de desenho precisa de cinco discos — três para a base reta, dois para as corcovas — e isso multiplica o custo por nuvem. O céu da noite continua 3,4× mais barato, e o dia é desligado em `night < 0.9`, então o pior momento da transição não é tão ruim quanto a tabela sugere.
-
-Se o desempenho apertar, **reduzir o número de nuvens é o ajuste mais direto que existe aqui**: cada uma vale ~90 operações, e a tabela é literal — apagar cinco linhas remove uma nuvem.
-
-Outros números:
-
-- `COMMON_GLSL` foi de **cinco funções para duas**: saíram `hash21`, `valueNoise`, `fbm` e `layerUv`;
-- **zero `sin()`** no GLSL do arquivo, contra um antes e cinquenta antes disso;
-- **zero `defines`**, contra o `SKY_OCTAVES` que o fBm exigia;
-- o arquivo foi de 595 para 542 linhas.
-
-O que se perdeu: nuvens que mudavam de forma e derivavam em duas camadas com paralaxe, estrelas cintilando com fase individual, e uma nebulosa lenta. Em troca, um shader que cabe numa página e que qualquer um do grupo explica sem decorar.
+O bloco `SHADERS.sky`. Na promoção desta versão saíram as chaves que ninguém mais lê — `cloudCount`, `day.cloudColor`, `day.cloudCover`, `day.sunColor`, `night.moonColor`, `bodies.distance` e `bodies.discEdge` — e o comentário do bloco `bodies` foi reescrito, porque o anterior afirmava que os corpos eram billboards separados e explicava por que **tinham** que ser.
 
 ---
 
 ## Verificação feita
 
-Além da checagem de sintaxe dos arquivos tocados, foi rodado um verificador específico do GLSL, porque erro de shader **não aparece como erro de JavaScript** — `node --check` aprova um fragment shader completamente quebrado.
+Nada foi executado em navegador. O que foi verificado, e como:
 
-- **Balanceamento de chaves, parênteses e colchetes** em cada bloco GLSL, descontando comentários.
-- **O gerador foi comparado contra a tabela literal que ele substituiu**, importando o módulo de verdade em node: os 50 discos batem com diferença máxima de 7×10⁻⁴ na posição e 5×10⁻⁴ no raio, que é exatamente o arredondamento de três casas que a tabela tinha. De brinde, os vetores agora saem unitários com precisão de 10⁻¹², contra 6×10⁻⁴ antes.
-- **A banda cobre todos os discos**: verificado que nenhum tem `y ± raio` fora de `uCloudBand`.
-- **Cada `uniform` declarado no GLSL contra cada chave do objeto `uniforms` do material**, nas duas direções. Dia 8/8, noite 8/8, corpos 4/4. O verificador precisou ser corrigido nesta rodada: o regex dele não casava `uniform vec4 uCloudDiscs[CLOUD_DISCS]` por causa dos colchetes, e dava um falso positivo de "fornecido sem uso". Nenhum declarado sem valor, nenhum fornecido sem uso. Esse é exatamente o teste que pega o defeito do `seed` no shader de fogo.
-- **Toda constante em maiúsculas usada no GLSL tem um `#define`** correspondente no material (hoje só `CLOUD_DISCS`).
-- **`varying` duplicado** dentro de um mesmo fragment — nenhum — e **casando entre vertex e fragment** nos dois pares (`vec3 vDirection` nas cúpulas, `vec2 vUv` nos corpos).
-- **Os nomes dos `#include`** existem de fato em `THREE.ShaderChunk`.
-- **Nenhuma chave de config órfã**: as seis removidas saíram dos dois lados.
-- **Dois erros meus foram pegos pela checagem de sintaxe** nesta rodada: um backtick dentro de um comentário GLSL, que fecha o template literal e derruba o módulo inteiro (o mesmo erro da primeira versão deste arquivo), e um `null` literal escrito no `config.js` por um script de substituição mal feito.
+- **Uniforms cruzados nos dois sentidos**: todo `uniform` declarado no GLSL tem valor no JS e todo valor no JS é usado pelo GLSL — 7/7 no dia e 11/11 na noite.
+- **Balanceamento** de chaves, parênteses e colchetes em cada bloco GLSL, ignorando comentários.
+- **Varyings** sem duplicação e coerentes entre vertex e fragment.
+- **Instanciação real** contra o `build/three.module.js`: as duas cúpulas entram na cena, nenhum uniform fica com `value` nulo, `setPhase` + `update` rodam de 0 a 1 em 2000 passos sem exceção, `setPhase` aceita −3, 7 e `NaN` sem lançar, e `dispose` limpa a cena.
+- **Arcos conferidos contra o config** nas seis extremidades, com erro < 1e-9; monotonicidade do sol (zero subidas) e passo máximo de 1,66e-3 entre quadros.
+- **Tamanho angular dos corpos** conferido contra a fórmula do billboard: erro 0,0e+0 rad.
+- **Encurtamento da interpolação** do `vDirection` medido numericamente para a tesselação 48×24.
+- **Regressão da última simplificação**: as duas versões do arquivo foram instanciadas lado a lado e comparadas ao longo de 2001 passos da transição, achatando todo uniform dos dois materiais mais a visibilidade das malhas em 20 grandezas observáveis. **Idênticas bit a bit**, incluindo `setPhase` fora de faixa (−5, −0,001, 0, 1, 1,001, 7).
 
-As trajetórias de sol e lua continuam verificadas numericamente: sol visível às 10:00 e invisível às 18:00, lua o inverso, sol do leste para o oeste, lua no leste ao aparecer, e os dois visíveis **ao mesmo tempo** por 1,97 s dos 4 s da transição.
-
-O que **não** foi verificado, e só o navegador dirá: a compilação real dos shaders na GPU e a aparência. Os **dois perfis** foram verificados desenhando a silhueta em ASCII e comparando com a referência, então os formatos não são chute. Mas as **posições no céu** das dez nuvens saíram de fórmula (ângulo de ouro no azimute, sequências deterministas na elevação e na escala), não de observação — esperem ajustar algumas na primeira execução. `cloudCover` engrossa ou afina todas de uma vez e controla a profundidade do entalhe; acrescentar ou remover blocos de cinco linhas é o jeito de mexer na quantidade.
+O que **não** foi verificado, e só o navegador diz: se o `0.995` do raio noturno é suficiente em todas as placas, se a grade das estrelas se lê como padrão em telas maiores, e se o apagamento do sol descrito acima incomoda de fato em jogo.

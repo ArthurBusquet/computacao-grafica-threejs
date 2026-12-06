@@ -73,10 +73,12 @@ export class EnemyManager {
       // castle - in one frame, right as the day/night lapse begins. It was
       // the single worst stall in the transition.
       //
-      // Keeping the light permanently present fixes the count at a constant
-      // 12 point lights (8 torch + 4 enemy) and no recompile ever happens.
-      // The price is four extra lights evaluated per fragment during the
-      // day, at intensity 0 - the same trade TorchSystem makes with its
+      // Keeping the light permanently present stops this manager from moving
+      // the count. Together with TorchSystem's pool of 8 and the four
+      // pedestal lights that PortalSystem now also creates up front, the
+      // scene holds a constant 16 point lights and nothing recompiles in
+      // play. The price is four extra lights evaluated per fragment during
+      // the day, at intensity 0 - the same trade TorchSystem makes with its
       // light pool, and for the same reason.
       const light = new THREE.PointLight(ENEMY.pointLight.color, ENEMY.pointLight.intensity, ENEMY.pointLight.distance);
       light.castShadow = false;
