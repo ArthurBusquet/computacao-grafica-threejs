@@ -1,34 +1,10 @@
 import { DOOR } from '../config.js';
 
-/**
- * Opens each registered French doorway when the player is close enough
- * (`isNear`) and closes it again when they walk away. Each leaf rotates
- * around its hinge in a quarter-circle (semicircular arc) toward the
- * interior of the structure.
- *
- * Collision boxes of the leaves are refreshed by CollisionSystem because
- * those meshes are tagged `userData.isDoor` and registered as moving solids.
- */
 export class DoorSystem {
    constructor() {
-      /** @type {Array<{
-       *   triggerPoint: THREE.Vector3,
-       *   triggerDistance: number,
-       *   isNear: boolean,
-       *   isOpen: boolean,
-       *   openAmount: number,
-       *   leaves: Array<{hinge: THREE.Object3D, openAngle: number}>
-       * }>} */
       this.doors = [];
    }
 
-   /**
-    * @param {{
-    *   triggerPoint: THREE.Vector3,
-    *   triggerDistance?: number,
-    *   leaves: Array<{hinge: THREE.Object3D, openAngle: number}>
-    * }} doorway
-    */
    registerDoor(doorway) {
       this.doors.push({
          triggerPoint: doorway.triggerPoint,
@@ -41,13 +17,6 @@ export class DoorSystem {
       });
    }
 
-   /**
-    * `isNear` is the boolean that decides whether the player is on the way
-    * to (or standing at) this doorway.
-    *
-    * @param {THREE.Vector3} playerPosition
-    * @param {number} delta
-    */
    update(playerPosition, delta = 1 / 60) {
       for (let i = 0; i < this.doors.length; i++) {
          const door = this.doors[i];

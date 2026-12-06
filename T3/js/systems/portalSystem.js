@@ -6,14 +6,7 @@ import { projectWorldUVs } from '../world/uvProjection.js';
 
 const PEDESTAL_ANCHOR = new THREE.Vector3();
 
-/**
- * Courtyard portal: a circular hatch in the floor and four pedestals around
- * it. Walking up to an empty pedestal while carrying a key sets that key
- * on the wedge, above the hypotenuse, and lights the pedestal's outline in
- * the sphere's color. The hatch swings open once all four are in place.
- */
 export class PortalSystem {
-   /** @param {THREE.Object3D} parent castle group the portal is built into */
    constructor(parent) {
       this.elapsed = 0;
       this.openAmount = 0;
@@ -42,22 +35,12 @@ export class PortalSystem {
       projectWorldUVs(this.group);
    }
 
-   /**
-    * @param {number} delta
-    * @param {THREE.Vector3} playerPosition
-    * @param {import('./keyManager.js').KeyManager} keyManager
-    */
    update(delta, playerPosition, keyManager) {
       this.elapsed += delta;
       this._tryPlaceKey(playerPosition, keyManager);
       this._animate(delta);
    }
 
-   /**
-    * True once the hatch has finished opening and the player is standing
-    * over the well. Horizontal distance only: eye height does not count.
-    * @param {THREE.Vector3} playerPosition
-    */
    playerReachedOpenHatch(playerPosition) {
       if (this.openAmount < 0.98) return false;
       this.group.getWorldPosition(PEDESTAL_ANCHOR);
@@ -66,7 +49,6 @@ export class PortalSystem {
       return dx * dx + dz * dz <= PORTAL.hatchRadius * PORTAL.hatchRadius;
    }
 
-   /** @param {THREE.Material} floor @param {THREE.Material} metal */
    _addPad(floor, metal) {
       const radius = PORTAL.pedestalDistance + 0.85;
       const pad = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.05, 32), floor);
@@ -86,12 +68,6 @@ export class PortalSystem {
       this.group.add(rim);
    }
 
-   /**
-    * Two semicircular lids, hinged on the diameter, plus the glowing well
-    * they cover until the portal opens.
-    * @param {THREE.Material} metal
-    * @param {THREE.Material} well
-    */
    _addHatch(metal, well) {
       const disc = new THREE.Mesh(new THREE.CircleGeometry(PORTAL.hatchRadius * 0.96, 28), well);
       disc.rotation.x = -Math.PI / 2;
@@ -126,10 +102,6 @@ export class PortalSystem {
       }
    }
 
-   /**
-    * @param {THREE.Material} stone
-    * @returns {Array<object>}
-    */
    _addPedestals(stone) {
       const tile = TEXTURES.castleStone.tileSize;
       const side = createTexturedMaterial(TEXTURES.castleStone, PORTAL.baseWidth / tile, PORTAL.baseHeight / tile);
@@ -166,25 +138,6 @@ export class PortalSystem {
          const outlines = [createGlowOutline(base), createGlowOutline(wedge)];
          pedestal.add(base, wedge);
 
-         // Created here at intensity 0, not when a key lands. Adding a light
-         // mid-game changes the scene's point-light COUNT, which bumps
-         // lights.state.version, which makes the renderer recompile and
-         // relink every material with needsLights - the castle's Lambert
-         // variants, the Phong keys and darts, and the water, whose
-         // ShaderMaterial declares lights: true and is by far the heaviest.
-         // That cost about a second of frozen render loop per key, four
-         // times a run.
-         //
-         // `visible` has to stay true: lights are collected by
-         // scene.traverseVisible, so hiding one removes it from the program
-         // and brings the recompile straight back. Intensity 0, not
-         // invisibility. The colour is known already, because pedestal i
-         // only ever accepts key i.
-         //
-         // With this, TorchSystem's pool and the enemy lights, the scene
-         // holds a constant 16 point lights from the first frame and nothing
-         // recompiles in play. The price is four extra lights evaluated per
-         // lit fragment at all times, four of them dark during the day.
          const light = new THREE.PointLight(KEY.colors[i].emissive, 0, PORTAL.placedLightDistance, 2);
          light.castShadow = false;
          pedestal.add(light);
@@ -203,10 +156,6 @@ export class PortalSystem {
       return pedestals;
    }
 
-   /**
-    * @param {THREE.Vector3} playerPosition
-    * @param {import('./keyManager.js').KeyManager} keyManager
-    */
    _tryPlaceKey(playerPosition, keyManager) {
       let closest = null;
       let closestDistance = PORTAL.approachDistance;
@@ -231,15 +180,10 @@ export class PortalSystem {
 
       if (this.pedestals.every((pedestal) => pedestal.occupied) && !this.opening) {
          this.opening = true;
-         // The hatch is the portal's motion. It swings once the last key is set.
          this.sounds?.play('portal');
       }
    }
 
-   /**
-    * @param {object} pedestal
-    * @param {{colorIndex: number, color: string, emissive: string}} key
-    */
    _placeOn(pedestal, key) {
       pedestal.occupied = true;
 
@@ -250,9 +194,6 @@ export class PortalSystem {
       pedestal.keyMesh = mesh;
       pedestal.restY = spot.y;
 
-      // Position and intensity are uniforms, so writing them never touches
-      // the material's program cache key. See the note where the light is
-      // created for why nothing is added to the scene here.
       pedestal.light.position.copy(spot);
       pedestal.light.intensity = PORTAL.placedLightIntensity;
       this.sounds?.play('keyPlace');
@@ -264,7 +205,6 @@ export class PortalSystem {
       }
    }
 
-   /** @param {number} delta */
    _animate(delta) {
       if (this.opening && this.openAmount < 1) {
          this.openAmount = Math.min(1, this.openAmount + delta / PORTAL.openDuration);
@@ -290,18 +230,10 @@ export class PortalSystem {
    }
 }
 
-/**
- * Local position of a key hovering above the wedge hypotenuse.
- * The wedge's low end faces the hatch (local -Z); the right angle is at
- * the back, on top of the box. The offset is along the upward normal, so
- * the sphere stays clear of the slope instead of sitting on it.
- * @returns {THREE.Vector3}
- */
 function keySpotAboveHypotenuse() {
    const { baseHeight, baseDepth, wedgeRise, keyClearance } = PORTAL;
    const length = Math.hypot(baseDepth, wedgeRise);
    const lift = KEY.radius + keyClearance;
-   // Normal of the slope points up and toward local +Z (the hatch).
    return new THREE.Vector3(
       0,
       baseHeight + wedgeRise / 2 + (baseDepth / length) * lift,
@@ -309,12 +241,6 @@ function keySpotAboveHypotenuse() {
    );
 }
 
-/**
- * Right-triangular prism. In local space, before it is lifted onto the
- * box: the base lies on y = 0, the vertical leg is at -Z (the back), and
- * the hypotenuse falls toward +Z (the hatch).
- * @returns {THREE.BufferGeometry}
- */
 function createWedgeGeometry(width, depth, rise) {
    const shape = new THREE.Shape();
    shape.moveTo(0, 0);
@@ -328,12 +254,6 @@ function createWedgeGeometry(width, depth, rise) {
    return geometry;
 }
 
-/**
- * Semicircular slab lying in XZ, diameter on X, body toward -Z. A parent
- * rotating on +X lifts that half up like a hatch lid; the opposite half
- * is the same mesh turned 180° around Y.
- * @returns {THREE.BufferGeometry}
- */
 function createHatchLeaf(radius, thickness) {
    const shape = new THREE.Shape();
    shape.moveTo(0, 0);
@@ -346,12 +266,6 @@ function createHatchLeaf(radius, thickness) {
    return geometry;
 }
 
-/**
- * Sharp edges of a pedestal piece, drawn twice: a tight contour and a
- * slightly larger additive halo, both hidden until a key is placed.
- * @param {THREE.Mesh} mesh
- * @returns {THREE.LineSegments}
- */
 function createGlowOutline(mesh) {
    const edges = new THREE.EdgesGeometry(mesh.geometry, 20);
    const material = new THREE.LineBasicMaterial({
@@ -381,7 +295,6 @@ function createGlowOutline(mesh) {
    return lines;
 }
 
-/** @param {number} t @returns {number} */
 function smoothStep(t) {
    return t * t * (3 - 2 * t);
 }

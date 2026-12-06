@@ -3,23 +3,12 @@ import { MTLLoader } from '../../../build/jsm/loaders/MTLLoader.js';
 import { OBJLoader } from '../../../build/jsm/loaders/OBJLoader.js';
 import { ENVIRONMENT } from '../config.js';
 
-// Quaternius Ultimate Nature, CC0. Two broadleaf crowns (CommonTree_1 and
-// CommonTree_2). Loaded as OBJ so the wood and leaf materials stay, instead
-// of going through modelLoader, which would repaint both Lambert-flat.
-
 const TREE_FILES = ['CommonTree_1', 'CommonTree_2'];
 const WOOD = new THREE.Color('rgb(118, 78, 46)');
 const LEAF = new THREE.Color('rgb(78, 145, 52)');
 
 const DUMMY = new THREE.Object3D();
 
-/**
- * Plants both tree types along the ring path, the south spur, and at random
- * across the grass of the 3x3 field. Instances share geometry. They are
- * marked noCollision: an InstancedMesh bounding box would otherwise become
- * one solid the size of the whole field and close the path.
- * @param {THREE.Object3D} parent
- */
 export function spawnTreeLine(parent) {
    const slots = treeSlots();
    const byType = [slots.filter((_, index) => index % 2 === 0), slots.filter((_, index) => index % 2 === 1)];
@@ -52,7 +41,6 @@ function loadTree(name) {
    });
 }
 
-/** Bakes the model upright, with its base on y = 0 and its height in meters. */
 function prepare(root, targetHeight) {
    root.updateMatrixWorld(true);
    const box = new THREE.Box3().setFromObject(root);
@@ -74,7 +62,6 @@ function prepare(root, targetHeight) {
    return parts;
 }
 
-/** OBJLoader gives one mesh with a material array. Each group becomes its own geometry so it can be instanced. */
 function splitByMaterial(mesh) {
    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
    const source = mesh.geometry;
@@ -134,7 +121,6 @@ function addInstances(parent, parts, slots) {
    }
 }
 
-/** Path edges, south spur, and a loose scatter over the rest of the field. */
 function treeSlots() {
    const {
       moatHalfX,
@@ -182,11 +168,6 @@ function treeSlots() {
    return inner.concat(outer, spur, scatter);
 }
 
-/**
- * Irregular points on the grass, outside the ring, the moat and the spur.
- * Candidates are shaken off the grid, then dropped when another tree is
- * already closer than treeScatterSpacing.
- */
 function scatterSlots(land) {
    const {
       moatHalfX,

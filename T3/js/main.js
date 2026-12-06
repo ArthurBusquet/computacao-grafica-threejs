@@ -21,18 +21,6 @@ import { PlayerHealth } from './systems/playerHealth.js';
 import { AudioSystem } from './systems/audioSystem.js';
 import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS, PLAYER_HEALTH } from './config.js';
 
-/**
- * Entry point of the FPAA prototype. Its only responsibility is to create
- * the scene and every game system, wire them together and drive the
- * render loop - the systems themselves (imported above) own all the actual
- * gameplay logic, which will be filled in over the next development steps.
- */
-
-// ---------------------------------------------------------------------------
-// Title screen. These handlers are installed before any system is built,
-// because TextureLoader, OBJLoader and MTLLoader all report to
-// DefaultLoadingManager, and the first load() must already be counted.
-// ---------------------------------------------------------------------------
 const titleScreen = document.getElementById('title-screen');
 const loadFill = document.getElementById('load-fill');
 const loadStatus = document.getElementById('load-status');
@@ -74,9 +62,6 @@ helpBtn.addEventListener('click', () => {
    helpBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
 });
 
-// ---------------------------------------------------------------------------
-// Scene and systems bootstrap
-// ---------------------------------------------------------------------------
 const { scene, renderer, groundPlane } = createScene();
 
 const collisionSystem = new CollisionSystem(scene);
@@ -98,28 +83,16 @@ projectileManager.onPlayerHit = () => {
 };
 const skyDome = new SkyDome(scene);
 
-// A key only exists once the enemy that was carrying it is gone.
 enemyManager.onEnemyDefeated = (position) => keyManager.spawnKeyAt(position);
 
-// Enemies physically block the player, the same way walls do.
 cameraManager.setEnemyManager(enemyManager);
 
 const castle = buildCastle(scene, collisionSystem, doorSystem);
 const environment = buildEnvironment(scene, groundPlane);
-// Second on purpose: buildEnvironment sets up the flat recoloured plane
-// that the water shader replaces, and WaterSurface hides it.
 const waterSurface = new WaterSurface(scene, groundPlane);
 const portalSystem = new PortalSystem(castle);
-// After the portal, because four of the seventeen torches are placed from
-// the pedestals' actual world positions rather than from hard-coded
-// coordinates - see shaders/torchPlacements.js.
 const torchSystem = new TorchSystem(scene, buildTorchPlacements(portalSystem));
 
-// The sky (its two domes, plus the sun and moon objects travelling over
-// them) and the water both ride DayNightSystem's own phase curve, so
-// nothing in the scene can drift out of step with the light. Fires
-// immediately on subscribing, so the morning sky and a morning-coloured
-// moat are already correct on frame one.
 dayNightSystem.setPhaseListener((dusk, sunPosition) => {
    skyDome.setPhase(dusk);
    waterSurface.setPhase(dusk, sunPosition);
@@ -164,28 +137,13 @@ startBtn.addEventListener('click', () => {
    cameraManager.lock();
 });
 
-// ---------------------------------------------------------------------------
-// Pointer lock UX: any key, or a click on the game itself, requests the
-// pointer lock and starts/resumes first-person play. Guarded on not being
-// locked already so it doesn't keep re-requesting it every keystroke
-// during normal gameplay; lock() itself already guards against orbit mode.
-// Neither fires while the title screen is still up.
-// ---------------------------------------------------------------------------
 window.addEventListener('keydown', () => {
    if (!started || playerHealth.hasEnded) return;
    if (!cameraManager.isLocked) cameraManager.lock();
 });
 
-// The weapon (crosshair is hidden purely via CSS, see css/T1.css) only
-// makes sense while actually playing in first-person, not while inspecting
-// the scene from the orbital camera.
 cameraManager.onOrbitModeChange((isOrbitMode) => weaponSystem.setVisible(!isOrbitMode));
 
-// ---------------------------------------------------------------------------
-// Left click fires the crossbow. Holding the right button raises the
-// shield; releasing it (anywhere, so a mouseup off the canvas still counts)
-// brings the crossbow back. The first click only locks the pointer.
-// ---------------------------------------------------------------------------
 renderer.domElement.addEventListener('mousedown', (event) => {
    if (!started) return;
 
@@ -208,16 +166,8 @@ window.addEventListener('mouseup', (event) => {
    if (event.button === MOUSE_BUTTONS.right) weaponSystem.setShieldHeld(false);
 });
 
-// The right button is held for the shield, so the browser menu must stay down.
 renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 
-// ---------------------------------------------------------------------------
-// Debug key shortcut: grants every key so the portal can be tested without
-// finding/eliminating every enemy first; pressing it again restores
-// whatever the player had actually collected. Handled the same way as the
-// 'C' orbit toggle (a raw keyup listener) rather than through InputManager's
-// per-frame polling, since this is a discrete toggle, not held movement.
-// ---------------------------------------------------------------------------
 window.addEventListener('keyup', (event) => {
    const key = event.key.toUpperCase();
    if (key === KEY_BINDINGS.toggleMusic) {
@@ -240,12 +190,8 @@ window.addEventListener('keyup', (event) => {
    if (key === KEY_BINDINGS.toggleInvulnerability) playerHealth.toggleInvulnerability();
 });
 
-// Listen window size changes
 window.addEventListener('resize', () => onWindowResize(cameraManager.getActiveCamera(), renderer));
 
-// ---------------------------------------------------------------------------
-// Render loop
-// ---------------------------------------------------------------------------
 const clock = new THREE.Timer();
 
 render();
@@ -270,19 +216,8 @@ function render() {
    portalSystem.update(delta, cameraManager.camera.position, keyManager);
    if (portalSystem.playerReachedOpenHatch(cameraManager.camera.position)) playerHealth.complete();
    dayNightSystem.update(delta);
-   // Last, and after cameraManager: the dome re-centres on wherever the
-   // active camera ended up this frame, and animates off its own
-   // accumulator rather than touching the shared clock.
-   // No delta: the domes are static now, only their position follows the
-   // camera.
    skyDome.update(cameraManager.getActiveCamera());
-   // Integrates the frame delta rather than adding a fixed step, so the
-   // ripples run at the same speed whatever the frame rate.
    waterSurface.update(delta);
-   // Deliberately NOT handed the shared clock above: Fire.update() in
-   // libs/ calls clock.update() itself, which would shorten the delta every
-   // other system reads. The camera position is what decides which torches
-   // currently hold one of the pooled point lights.
    torchSystem.update(delta, cameraManager.camera.position);
 
    renderer.render(scene, cameraManager.getActiveCamera());

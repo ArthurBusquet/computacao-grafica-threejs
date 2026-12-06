@@ -1,8 +1,3 @@
-/*
- * Base reset for the game screen: the WebGL canvas must fill the whole
- * window with no scrollbars, following the same reset used in
- * html/resources/menuFirstPerson.css.
- */
 body,
 html {
    width: 100%;
@@ -11,36 +6,20 @@ html {
    overflow: hidden;
 }
 
-/*
- * The system cursor never belongs over the game: the crosshair is the only
- * aiming indicator, and pressing any key (not clicking) starts play. This
- * only affects how the pointer is drawn while it is over this page - it
- * has no effect on the OS cursor elsewhere, which is why alt-tabbing away
- * or minimizing the window still shows the normal cursor everywhere else.
- */
 body {
    cursor: none;
 }
 
-/*
- * Restored while orbiting (see CameraManager), since OrbitControls is
- * driven by dragging/scrolling the visible mouse cursor.
- */
 body.orbit-mode,
 body.menu {
    cursor: default;
 }
 
-/* The crosshair only makes sense while aiming in first-person. */
 body.orbit-mode #crosshair,
 body.menu #crosshair {
    display: none;
 }
 
-/*
- * Title and loading screen. It stays up until Iniciar, which is enabled
- * only after DefaultLoadingManager reports that the real asset loads finished.
- */
 #title-screen {
    position: fixed;
    inset: 0;
@@ -177,11 +156,6 @@ body.menu #crosshair {
    font-weight: 400;
 }
 
-/*
- * Crosshair: fixed at the center of the viewport, indicating both where the
- * player is looking and the direction projectiles will be fired towards.
- * Purely decorative (pointer-events: none) so it never blocks mouse input.
- */
 #crosshair {
    position: fixed;
    top: 50%;
@@ -201,7 +175,6 @@ body.menu #crosshair {
    box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
 }
 
-/* Horizontal bar of the crosshair. */
 #crosshair::before {
    left: 0;
    top: 9px;
@@ -209,7 +182,6 @@ body.menu #crosshair {
    height: 2px;
 }
 
-/* Vertical bar of the crosshair. */
 #crosshair::after {
    left: 9px;
    top: 0;

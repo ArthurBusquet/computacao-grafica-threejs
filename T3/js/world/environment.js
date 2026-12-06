@@ -146,11 +146,6 @@ function createRuin(parent, materials) {
    parent.add(ruin);
 }
 
-/**
- * Grass for the 3x3 field, with a rectangular hole so the moat water stays
- * visible, plus the sand ring around that hole and the causeway that
- * joins the island to the south side of the ring.
- */
 function createOuterLand(parent, materials) {
    const {
       moatHalfX,

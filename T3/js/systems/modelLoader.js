@@ -2,35 +2,8 @@ import * as THREE from 'three';
 import { OBJLoader } from '../../../build/jsm/loaders/OBJLoader.js';
 import { getMaxSize } from '../../../libs/util/util.js';
 
-/**
- * Parsed models, keyed by url + requested size. Two enemies of the same
- * type ask for the same file, and parsing a multi-megabyte .obj twice (and
- * keeping two copies of its geometry on the GPU) buys nothing: the file is
- * loaded once and every caller gets a clone of that result instead.
- * @type {Map<string, Promise<THREE.Object3D>>}
- */
 const templates = new Map();
 
-/**
- * Loads an imported .obj model, paints every material with `color` as a
- * MeshLambertMaterial (the material the assignment requires for everything
- * except the keys), rescales it so its largest axis matches `desiredSize`,
- * and recenters it so it sits on its own local y = 0 with its horizontal
- * center at x = 0, z = 0. That lets every caller just set `.position` on
- * the result and get the model standing exactly there, the same way the
- * castle's own primitive-built meshes are authored.
- *
- * Each call resolves with its own clone: geometry is shared with the cached
- * template (that's the point), but materials are not, so one enemy fading
- * out on death can't drag every other copy of the same model with it.
- *
- * Resolves with a placeholder shape instead of rejecting when the file
- * can't be loaded, so a missing/renamed model degrades to something visible
- * rather than an enemy with no body - a console.warn marks the gap.
- *
- * @param {{objUrl: string, desiredSize?: number, color?: string}} spec
- * @returns {Promise<THREE.Object3D>}
- */
 export function loadObjModel({ objUrl, desiredSize, color }) {
    const cacheKey = `${objUrl}|${desiredSize ?? ''}|${color ?? ''}`;
 
@@ -61,7 +34,6 @@ function loadTemplate(objUrl, desiredSize, color) {
    });
 }
 
-/** Shares the template's geometry (the memory win) but gives the copy its own materials. */
 function cloneWithOwnMaterials(template) {
    const copy = template.clone();
 
@@ -75,7 +47,6 @@ function cloneWithOwnMaterials(template) {
    return copy;
 }
 
-/** Every mesh gets a Lambert material in `color`, per the assignment's material rules. */
 function paintLambert(object, color) {
    object.traverse((child) => {
       if (!child.isMesh) return;
@@ -89,7 +60,6 @@ function paintLambert(object, color) {
    });
 }
 
-/** Rescales to `desiredSize` meters (largest axis) and drops/recenters the model onto its own y = 0, x = 0, z = 0. */
 function fitToSize(object, desiredSize) {
    if (desiredSize) {
       const maxSize = getMaxSize(object);

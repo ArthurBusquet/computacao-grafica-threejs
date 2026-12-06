@@ -1,16 +1,5 @@
 import { CASTLE, STAIR } from '../config.js';
 
-/**
- * Courtyard floor plus two interior buildings. Each has a door, an internal
- * staircase with the shared step proportion, and a walkable roof slab
- * (no pitched roof). The stairwell is a hole in the slab so the player
- * can emerge onto the laje.
- *
- * @param {THREE.Object3D} _parent
- * @param {ReturnType<import('./castleHelpers.js').createHelpers>} helpers
- * @param {Record<string, THREE.Material>} materials
- * @param {import('../systems/doorSystem.js').DoorSystem} doorSystem
- */
 export function buildCastleInterior(_parent, helpers, materials, doorSystem) {
    createCourtyard(helpers, materials);
    createBuilding(helpers, materials, doorSystem, {

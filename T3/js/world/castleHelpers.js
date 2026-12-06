@@ -1,28 +1,13 @@
 import * as THREE from 'three';
 import { STAIR, DOOR } from '../config.js';
 
-/**
- * Reusable primitive helpers for the castle blockout. All geometry is
- * created from THREE primitives and parented to the given group (typically
- * the castle root), which is already in the scene.
- *
- * @param {THREE.Object3D} parent
- */
 export function createHelpers(parent) {
-   /**
-    * Box primitive. `y` is the mesh center, so ground-sitting blocks use y = height / 2.
-    * @returns {THREE.Mesh}
-    */
    function createBlock(width, height, depth, x, y, z, material) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
       mesh.position.set(x, y, z);
       return addMesh(mesh);
    }
 
-   /**
-    * Vertical cylinder sitting on the ground (center at height / 2).
-    * @returns {THREE.Mesh}
-    */
    function createCylinder(radius, height, x, z, material, radialSegments = 20) {
       const mesh = new THREE.Mesh(
          new THREE.CylinderGeometry(radius, radius, height, radialSegments),
@@ -32,20 +17,12 @@ export function createHelpers(parent) {
       return addMesh(mesh);
    }
 
-   /**
-    * Cone whose center is at (x, y, z). Tip points +Y.
-    * @returns {THREE.Mesh}
-    */
    function createCone(radius, height, x, y, z, material, radialSegments = 16) {
       const mesh = new THREE.Mesh(new THREE.ConeGeometry(radius, height, radialSegments), material);
       mesh.position.set(x, y, z);
       return addMesh(mesh);
    }
 
-   /**
-    * Horizontal plane (XZ) used for courtyard floors.
-    * @returns {THREE.Mesh}
-    */
    function createPlane(width, depth, x, y, z, material) {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
       mesh.rotation.x = -Math.PI / 2;
@@ -53,10 +30,6 @@ export function createHelpers(parent) {
       return addMesh(mesh);
    }
 
-   /**
-    * Stacked boxes standing in for a staircase. Each step is a taller block
-    * sitting on the ground, advancing along `axis`.
-    */
    function createSimpleStairs({
       x,
       y = 0,
@@ -82,10 +55,6 @@ export function createHelpers(parent) {
       return meshes;
    }
 
-   /**
-    * Straight stair using the shared STAIR rise/run, ending at `targetHeight`.
-    * `x`/`z` is the start of the first tread, along `axis` in the `sign` direction.
-    */
    function createStairsToHeight({
       x,
       y = 0,
@@ -111,13 +80,6 @@ export function createHelpers(parent) {
       });
    }
 
-   /**
-    * A pair of rectangular French-door leaves that swing inward around
-    * their side hinges. Local +Z of the group is the outside (approach)
-    * direction; the leaves swing into the interior of the castle/building.
-    *
-    * @param {{x: number, z: number, width: number, height: number, thickness?: number, facing: 'south'|'north'|'east'|'west', material: THREE.Material}} spec
-    */
    function createDoors({ x, z, width, height, thickness = DOOR.leafThickness, facing, material }) {
       const yaw = {
          south: 0,

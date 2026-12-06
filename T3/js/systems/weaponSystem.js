@@ -7,46 +7,19 @@ import { createTexturedMaterial } from '../world/textures.js';
 const MUZZLE_WORLD_POSITION = new THREE.Vector3();
 const FIRE_DIRECTION = new THREE.Vector3();
 
-/**
- * WeaponSystem owns the visual representation of the equipped weapon - a
- * medieval crossbow, built from primitives (no imported model) - and is
- * the single entry point the rest of the game calls to request a shot.
- *
- * The crossbow is attached as a child of the camera, at the bottom of the
- * viewport, so it moves together with the player's look direction and
- * always appears to be held by the player. A bolt sits loaded and visible
- * on it until fired, then hides while the weapon reloads (WEAPON.fireCooldown)
- * and reappears once ready again. Every shot travels from the weapon's
- * muzzle towards the exact direction the crosshair (the center of the
- * screen) is pointing at, i.e. the camera's forward vector.
- */
 export class WeaponSystem {
-   /**
-    * @param {THREE.PerspectiveCamera} camera camera the weapon is attached to and aims from
-    * @param {import('./projectileManager.js').ProjectileManager} projectileManager receives spawned shots
-    */
    constructor(camera, projectileManager) {
       this.camera = camera;
       this.projectileManager = projectileManager;
-      /** @type {THREE.Group|null} */
       this.weaponGroup = null;
-      /** @type {THREE.Group|null} */
       this.crossbowPivot = null;
-      /** @type {THREE.Group|null} */
       this.shieldPivot = null;
-      /** @type {THREE.Object3D|null} the resting bolt, hidden while reloading */
       this.loadedDart = null;
       this.lastShotTime = -Infinity;
       this.shieldHeld = false;
-      /** 0 = crossbow out, 1 = shield raised. */
       this.shieldAmount = 0;
    }
 
-   /**
-    * Creates the crossbow (a simple shape built from primitives - no
-    * imported model) and the bolt resting visibly on it, and attaches both
-    * to the bottom of the camera's view.
-    */
    createWeaponMesh() {
       this.weaponGroup = new THREE.Group();
       this.camera.add(this.weaponGroup);
@@ -56,9 +29,6 @@ export class WeaponSystem {
       this.weaponGroup.add(this.crossbowPivot);
       this.crossbowPivot.add(buildCrossbow());
 
-      // Scaled down relative to the flying bolt (same createDartMesh()):
-      // resting this close to the camera, a "real" sized bolt reads as
-      // comically oversized once perspective magnifies it.
       this.loadedDart = createDartMesh();
       this.loadedDart.scale.setScalar(0.45);
       this.loadedDart.position.copy(WEAPON.dartRestOffset);
@@ -70,9 +40,6 @@ export class WeaponSystem {
       this.weaponGroup.add(this.shieldPivot);
       this.shieldPivot.add(buildShield());
 
-      // The viewmodel sits on the camera. Letting it cast would paint a
-      // shadow from inside the player's eyes; the bolt only casts once it
-      // is a free projectile (createDartMesh turns casting on).
       this.weaponGroup.traverse((child) => {
          if (!child.isMesh) return;
          child.castShadow = false;
@@ -80,7 +47,6 @@ export class WeaponSystem {
       });
    }
 
-   /** Right mouse held. Damage and firing read this, not the blend amount. */
    setShieldHeld(held) {
       this.shieldHeld = held;
    }
@@ -89,21 +55,10 @@ export class WeaponSystem {
       return this.shieldHeld;
    }
 
-   /**
-    * Shows or hides the whole weapon, e.g. while the orbital inspection
-    * camera is active, where there is no first-person weapon to display.
-    * @param {boolean} visible
-    */
    setVisible(visible) {
       if (this.weaponGroup) this.weaponGroup.visible = visible;
    }
 
-   /**
-    * Attempts to fire a shot towards the direction the crosshair is
-    * pointing at (i.e. the camera's forward vector), respecting
-    * WEAPON.fireCooldown so a single click can't be double-counted. Hides
-    * the loaded bolt until update() brings it back once reloaded.
-    */
    fire() {
       if (this.shieldHeld) return;
       if (!this.weaponGroup || !this.loadedDart?.visible) return;
@@ -120,11 +75,6 @@ export class WeaponSystem {
       this.sounds?.play('dart');
    }
 
-   /**
-    * Brings the loaded bolt back once the reload cooldown has elapsed, and
-    * eases the crossbow and the shield between their two poses.
-    * @param {number} delta seconds
-    */
    update(delta) {
       if (this.loadedDart && !this.loadedDart.visible) {
          const now = performance.now() / 1000;
@@ -145,7 +95,6 @@ export class WeaponSystem {
    }
 }
 
-/** Rectangular shield: gray frame, wood face, held off to the side like Minecraft. */
 function buildShield() {
    const group = new THREE.Group();
 
@@ -162,7 +111,6 @@ function buildShield() {
    return group;
 }
 
-/** A simple crossbow silhouette, built entirely from primitives. */
 function buildCrossbow() {
    const group = new THREE.Group();
    const woodTile = TEXTURES.crossbowWood.tileSize;
@@ -194,7 +142,6 @@ function buildCrossbow() {
    return group;
 }
 
-/** The two string segments - one bow tip to the nock point, and back out to the other tip. */
 function buildBowstring(bowHalfWidth, bowZ, nockPoint) {
    const material = setDefaultMaterial('rgb(225, 220, 200)');
    const group = new THREE.Group();
@@ -208,7 +155,6 @@ function buildBowstring(bowHalfWidth, bowZ, nockPoint) {
    return group;
 }
 
-/** A thin cylinder stretched and oriented from `from` to `to`. */
 function buildStringSegment(from, to, material) {
    const direction = new THREE.Vector3().subVectors(to, from);
    const length = direction.length();

@@ -15,33 +15,14 @@ const NIGHT_FILL = new THREE.Color(LIGHTING.night.fillColor);
 const SUN_POSITION = new THREE.Vector3();
 const SKY_COLOR = new THREE.Color();
 
-/**
- * One shadow-casting directional light (the sun at 10:00, the moon at
- * 18:00), a hemisphere ambient, and a second directional from roughly the
- * opposite direction that does not cast shadows. 'H' eases between the two
- * over LIGHTING.transitionDuration seconds: the light travels along the
- * arc, the sky darkens, and enemies fade in only as night arrives.
- */
 export class DayNightSystem {
-   /**
-    * @param {THREE.Scene} scene
-    * @param {import('./enemyManager.js').EnemyManager} enemyManager
-    */
    constructor(scene, enemyManager) {
       this.scene = scene;
       this.enemyManager = enemyManager;
 
-      /** 0 = 10:00, 1 = 18:00. Starts at morning. */
       this.t = 0;
       this.target = 0;
 
-      /**
-       * Set via setPhaseListener(): called with (dusk, sunPosition) every
-       * time the hour changes, so the animated sky can ride the same curve
-       * this system already uses for the sun and the ambient colour instead
-       * of interpolating its own. Null until something subscribes.
-       * @type {((dusk: number, sunPosition: THREE.Vector3) => void)|null}
-       */
       this.onPhaseChange = null;
 
       this.sun = new THREE.DirectionalLight(DAY_SUN, LIGHTING.day.sunIntensity);
@@ -81,25 +62,15 @@ export class DayNightSystem {
       this._apply(this.t);
    }
 
-   /** 'H': start the lapse toward whichever hour is not the current target. */
    toggle() {
       this.target = this.target < 0.5 ? 1 : 0;
    }
 
-   /**
-    * Subscribes to the day/night phase, and fires the listener once right
-    * away with the current value. That immediate call matters: the
-    * constructor runs _apply() before main.js has had a chance to wire
-    * anything up, so a listener that only waited for the next change would
-    * show the wrong sky until the player first pressed 'H'.
-    * @param {(dusk: number, sunPosition: THREE.Vector3) => void} listener
-    */
    setPhaseListener(listener) {
       this.onPhaseChange = listener;
       listener(this.t * this.t, this.sun.position);
    }
 
-   /** @param {number} delta seconds */
    update(delta) {
       if (this.t !== this.target) {
          const step = delta / LIGHTING.transitionDuration;
@@ -108,9 +79,6 @@ export class DayNightSystem {
       }
    }
 
-   /**
-    * @param {number} t 0 at 10:00, 1 at 18:00
-    */
    _apply(t) {
       const dusk = t * t;
       sunPosition(t, SUN_POSITION);
@@ -128,26 +96,15 @@ export class DayNightSystem {
 
       this.scene.background.copy(SKY_COLOR.copy(DAY_SKY).lerp(NIGHT_SKY, dusk));
 
-      // Enemies exist only in the night turn: they stay hidden through the
-      // first part of the lapse and fade in as the sky actually darkens.
       const night = THREE.MathUtils.smoothstep(t, 0.42, 0.92);
       this.enemyManager.setNightFactor(night);
 
       this.clockLabel.textContent = `Horário: ${formatClock(t)}`;
 
-      // `dusk` rather than `t`, so the sky holds its daylight through the
-      // first part of the lapse and then darkens quickly - the same curve
-      // the sun intensity and the ambient colour above already follow.
       if (this.onPhaseChange) this.onPhaseChange(dusk, this.sun.position);
    }
 }
 
-/**
- * Arc from the morning sun (east, high) to the evening moon (west, still
- * high enough that cast shadows stay readable).
- * @param {number} t
- * @param {THREE.Vector3} target
- */
 function sunPosition(t, target) {
    const day = LIGHTING.day;
    const night = LIGHTING.night;
@@ -161,7 +118,6 @@ function sunPosition(t, target) {
    );
 }
 
-/** @param {number} t @returns {string} */
 function formatClock(t) {
    const minutes = Math.round((10 * 60 + t * 8 * 60) % (24 * 60));
    const hours = Math.floor(minutes / 60);

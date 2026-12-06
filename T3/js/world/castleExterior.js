@@ -3,14 +3,6 @@ import { ARROW_SLIT, CASTLE, DOOR, PORTICO, STAIR, WALL_WALK } from '../config.j
 import { carve, createArchCutter, createCollider } from './csgTools.js';
 import { createRoundTower } from './roundTower.js';
 
-/**
- * Rectangular curtain walls with arrow slits, six outward-projecting towers,
- * arched portico, main gate and a climb up to the wall-walk.
- *
- * @param {THREE.Object3D} _parent castle group the helpers already add meshes to
- * @param {ReturnType<import('./castleHelpers.js').createHelpers>} helpers
- * @param {Record<string, THREE.Material>} materials
- */
 export function buildCastleExterior(_parent, helpers, materials, doorSystem) {
   createWalls(helpers, materials);
   createTowers(_parent, helpers, materials);
@@ -258,11 +250,6 @@ function createWalls(helpers, materials) {
   }
 }
 
-/**
- * Towers sit outside the curtain walls: four round towers at the corners,
- * two parallelepiped towers at the midpoints of the sides, and one
- * rectangular tower at the middle of the rear wall.
- */
 function createTowers(parent, helpers, materials) {
   const radius = CASTLE.towerDiameter / 2;
   const cornerOut = radius - CASTLE.towerOverlapCorners;
@@ -345,11 +332,6 @@ function createRearTower(helpers, materials, x, z) {
   addRectParapet(helpers, materials, x, z, sizeX, sizeZ);
 }
 
-/**
- * Three separate gatehouse objects: L-shaped towers flanking the gate
- * (cutout on the outer-front corner) and a rear tower on the courtyard
- * side that overlaps them in plan so they read as one block.
- */
 function createGateTowers(parent, helpers, materials) {
   const left = new THREE.Group();
   left.name = 'GateTowerLeft';

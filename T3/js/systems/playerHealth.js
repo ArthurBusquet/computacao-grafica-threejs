@@ -1,8 +1,3 @@
-/**
- * Player HP bar, god mode (G), and the death / portal-cleared overlays.
- * The bar is a filled strip, never a number. God mode paints it gold and
- * ignores damage; turning it off restores the exact fraction saved at toggle.
- */
 export class PlayerHealth {
    constructor() {
       this.hp = 1;
@@ -77,7 +72,6 @@ export class PlayerHealth {
       this._refresh();
    }
 
-   /** @param {number} fraction share of max HP, 0.1 or 0.01 */
    damage(fraction) {
       if (this.hasEnded || this.invulnerable) return;
       this.hp = Math.max(0, this.hp - fraction);
@@ -86,7 +80,6 @@ export class PlayerHealth {
       if (this.hp <= 0) this._end('Você morreu', 'Os inimigos acabaram com você.');
    }
 
-   /** 'G'. The second press puts the bar back where it was. */
    toggleInvulnerability() {
       if (this.hasEnded) return;
       if (!this.invulnerable) {
@@ -100,7 +93,6 @@ export class PlayerHealth {
       this._refresh();
    }
 
-   /** Portal cleared. */
    complete() {
       if (this.hasEnded) return;
       this.sounds?.play('portal');
