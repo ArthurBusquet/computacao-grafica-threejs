@@ -116,6 +116,7 @@ export class WeaponSystem {
 
       this.loadedDart.visible = false;
       this.projectileManager.spawnProjectile(MUZZLE_WORLD_POSITION, FIRE_DIRECTION);
+      this.sounds?.play('dart');
    }
 
    /**

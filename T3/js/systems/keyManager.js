@@ -93,6 +93,7 @@ export class KeyManager {
 
       this.carriedKeys.push(key.colorIndex);
       this._refreshHud();
+      this.sounds?.play('key');
    }
 
    /** 'K' shortcut: grants every key so the portal can be tested without finding/eliminating enemies. */
