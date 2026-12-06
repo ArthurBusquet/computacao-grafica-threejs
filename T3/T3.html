@@ -20,6 +20,12 @@
           <button type="button" id="start-btn" disabled>Carregando</button>
           <button type="button" id="help-btn" aria-expanded="false" aria-controls="help-panel">Instruções</button>
         </div>
+        <div class="music-volume">
+          <span>Música</span>
+          <button type="button" id="music-down" aria-label="Diminuir música">−</button>
+          <span id="music-level">22%</span>
+          <button type="button" id="music-up" aria-label="Aumentar música">+</button>
+        </div>
         <div id="help-panel" hidden>
           <ul>
             <li>Mover: WASD ou setas direcionais</li>
@@ -32,6 +38,7 @@
             <li>Chaves (debug): tecla K</li>
             <li>Dia/noite: tecla H (10:00 e 18:00)</li>
             <li>Invencibilidade: tecla G</li>
+            <li>Música: Q liga ou desliga, − diminui, + aumenta</li>
             <li>Portal: leve cada chave ao pedestal da mesma cor</li>
             <li>Portal aberto: entre no vão para terminar</li>
           </ul>

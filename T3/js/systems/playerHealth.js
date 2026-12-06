@@ -81,6 +81,7 @@ export class PlayerHealth {
    damage(fraction) {
       if (this.hasEnded || this.invulnerable) return;
       this.hp = Math.max(0, this.hp - fraction);
+      this.sounds?.play('playerHit');
       this._refresh();
       if (this.hp <= 0) this._end('Você morreu', 'Os inimigos acabaram com você.');
    }
@@ -102,6 +103,7 @@ export class PlayerHealth {
    /** Portal cleared. */
    complete() {
       if (this.hasEnded) return;
+      this.sounds?.play('portal');
       this._end('Portal atravessado', 'O castelo ficou para trás.');
    }
 

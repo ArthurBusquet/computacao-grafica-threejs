@@ -206,7 +206,11 @@ export class PortalSystem {
       if (!key) return;
       this._placeOn(closest, key);
 
-      if (this.pedestals.every((pedestal) => pedestal.occupied)) this.opening = true;
+      if (this.pedestals.every((pedestal) => pedestal.occupied) && !this.opening) {
+         this.opening = true;
+         // The hatch is the portal's motion. It swings once the last key is set.
+         this.sounds?.play('portal');
+      }
    }
 
    /**
@@ -228,6 +232,7 @@ export class PortalSystem {
       light.castShadow = false;
       pedestal.group.add(light);
       pedestal.light = light;
+      this.sounds?.play('keyPlace');
 
       for (const outline of pedestal.outlines) {
          outline.visible = true;

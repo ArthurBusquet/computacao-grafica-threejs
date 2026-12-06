@@ -37,6 +37,7 @@ export class DoorSystem {
          isNear: false,
          isOpen: false,
          openAmount: 0,
+         heardOpen: false,
       });
    }
 
@@ -56,6 +57,12 @@ export class DoorSystem {
          door.isOpen = door.isNear;
 
          const target = door.isNear ? 1 : 0;
+         if (door.isNear && !door.heardOpen) {
+            door.heardOpen = true;
+            this.sounds?.play('door');
+         }
+         if (!door.isNear && door.openAmount < 0.05) door.heardOpen = false;
+
          const t = 1 - Math.exp(-DOOR.openSpeed * delta);
          door.openAmount += (target - door.openAmount) * t;
 

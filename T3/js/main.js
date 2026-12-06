@@ -18,6 +18,7 @@ import { buildTorchPlacements } from './shaders/torchPlacements.js';
 import { buildCastle } from './world/castle.js';
 import { buildEnvironment, rescuePlayerFromMoat } from './world/environment.js';
 import { PlayerHealth } from './systems/playerHealth.js';
+import { AudioSystem } from './systems/audioSystem.js';
 import { CAMERA, MOUSE_BUTTONS, KEY_BINDINGS, PLAYER_HEALTH } from './config.js';
 
 /**
@@ -130,9 +131,31 @@ collisionSystem.registerGroup(environment);
 
 weaponSystem.createWeaponMesh();
 
+const audioSystem = new AudioSystem(cameraManager.camera);
+const musicLevel = document.getElementById('music-level');
+const refreshMusicLevel = () => {
+   musicLevel.textContent = `${Math.round(audioSystem.musicVolume * 100)}%`;
+};
+document.getElementById('music-down').addEventListener('click', () => {
+   audioSystem.changeMusicVolume(-1);
+   refreshMusicLevel();
+});
+document.getElementById('music-up').addEventListener('click', () => {
+   audioSystem.changeMusicVolume(1);
+   refreshMusicLevel();
+});
+refreshMusicLevel();
+weaponSystem.sounds = audioSystem;
+playerHealth.sounds = audioSystem;
+keyManager.sounds = audioSystem;
+enemyManager.sounds = audioSystem;
+doorSystem.sounds = audioSystem;
+portalSystem.sounds = audioSystem;
+
 startBtn.addEventListener('click', () => {
    if (startBtn.disabled || started) return;
    started = true;
+   audioSystem.unlock();
    document.body.classList.remove('menu');
    titleScreen.classList.add('fade-out');
    titleScreen.addEventListener('transitionend', (event) => {
@@ -196,8 +219,22 @@ renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefa
 // per-frame polling, since this is a discrete toggle, not held movement.
 // ---------------------------------------------------------------------------
 window.addEventListener('keyup', (event) => {
-   if (!started) return;
    const key = event.key.toUpperCase();
+   if (key === KEY_BINDINGS.toggleMusic) {
+      audioSystem.toggleMusic();
+      return;
+   }
+   if (event.key === KEY_BINDINGS.musicQuieter) {
+      audioSystem.changeMusicVolume(-1);
+      refreshMusicLevel();
+      return;
+   }
+   if (event.key === KEY_BINDINGS.musicLouder || event.key === '=') {
+      audioSystem.changeMusicVolume(1);
+      refreshMusicLevel();
+      return;
+   }
+   if (!started) return;
    if (key === KEY_BINDINGS.toggleDebugKeys) keyManager.toggleDebugKeys();
    if (key === KEY_BINDINGS.toggleDayNight) dayNightSystem.toggle();
    if (key === KEY_BINDINGS.toggleInvulnerability) playerHealth.toggleInvulnerability();

@@ -310,7 +310,12 @@ export class EnemyManager {
       enemy.hp -= 1;
       enemy.barFill.scale.x = Math.max(enemy.hp, 0) / enemy.maxHp;
 
-      if (enemy.hp <= 0) this._startDeath(enemy);
+      if (enemy.hp <= 0) {
+         this.sounds?.play('enemyDeath');
+         this._startDeath(enemy);
+      } else {
+         this.sounds?.play('enemyHit');
+      }
    }
 
    _startDeath(enemy) {
@@ -431,5 +436,6 @@ export class EnemyManager {
 
       SHOT_ORIGIN.addScaledVector(SHOT_DIRECTION, 0.45);
       this.projectileManager.spawnEnemyProjectile(SHOT_ORIGIN, SHOT_DIRECTION, enemy.shot);
+      this.sounds?.play('enemyShot');
    }
 }

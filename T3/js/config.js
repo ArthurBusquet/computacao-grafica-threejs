@@ -36,6 +36,10 @@ export const KEY_BINDINGS = {
   // God mode. Pressing again restores the HP bar to the value it had
   // when the mode was turned on.
   toggleInvulnerability: 'G',
+  // Background music. Starts on; the press only pauses or resumes that track.
+  toggleMusic: 'Q',
+  musicQuieter: '-',
+  musicLouder: '+',
 };
 
 /**
@@ -45,6 +49,30 @@ export const KEY_BINDINGS = {
 export const MOUSE_BUTTONS = {
   left: 0,
   right: 2,
+};
+
+/**
+ * Sounds from the assignment: the player, the enemies, and the system.
+ * The music file is one already shipped with the course. The effects live
+ * in T3/assets/sounds and are loaded through AudioLoader, so the title
+ * screen counts them with the other assets.
+ */
+export const AUDIO = {
+  music: '../assets/sounds/sampleMusic.mp3',
+  musicVolume: 0.22,
+  musicVolumeStep: 0.05,
+  musicVolumeMax: 1,
+  effects: {
+    playerHit: 'assets/sounds/player-hit.wav',
+    dart: 'assets/sounds/dart.wav',
+    key: 'assets/sounds/key.wav',
+    enemyHit: 'assets/sounds/enemy-hit.wav',
+    enemyShot: 'assets/sounds/enemy-shot.wav',
+    enemyDeath: 'assets/sounds/enemy-death.wav',
+    door: 'assets/sounds/door.wav',
+    portal: 'assets/sounds/portal.wav',
+    keyPlace: 'assets/sounds/key-place.wav',
+  },
 };
 
 /** First-person / orbital camera settings. */
