@@ -7,11 +7,11 @@ Isabella Mourão 202165066AC
 
 Responsabilidades
 
-Modelagem do Ambiente: Lucius Faltz
+Novos assets, inimigos e gameplay: Lucius Faltz
 
-Sistema de colisão: Isabella Mourão
+Texturas: Isabella Mourão
 
-Controle de câmera + sistema de disparo: Arthur Busquet
+Shaders: Arthur Busquet
 
 
 
